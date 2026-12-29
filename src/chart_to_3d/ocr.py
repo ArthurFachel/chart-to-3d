@@ -48,6 +48,8 @@ def read_text(img: np.ndarray, scale: float = 1.0) -> list[TextBox]:
         return []
     found = []
     for text, score, corners in zip(result.txts, result.scores, result.boxes, strict=True):
+        if not any(ch.isalnum() for ch in text):  # markers are sometimes read as bullets
+            continue
         x0, y0 = np.min(corners, axis=0) / scale
         x1, y1 = np.max(corners, axis=0) / scale
         found.append(TextBox(text.strip(), float(score), (float(x0), float(y0), float(x1), float(y1))))
