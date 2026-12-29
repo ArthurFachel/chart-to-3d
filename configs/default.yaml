@@ -1,0 +1,16 @@
+# Every value can be overridden with an environment variable, e.g. CHART3D_PORT=9000
+# or CHART3D_READING__MIN_TEXT_SCORE=0.8.
+port: 8765
+data_dir: null        # null: %LOCALAPPDATA%/chart-to-3d
+
+reading:
+  min_text_score: 0.80        # below this, a name or number is marked for checking
+  tick_tolerance_px: 2.5      # how far a label may sit from the fitted axis
+  series_color_distance: 14   # CIELAB distance that still counts as the same series
+  scale_color_distance: 6     # CIELAB distance to the color bar before a cell is doubted
+  tiny_bar_px: 3
+  source_mismatch: 0.01       # printed versus axis, as a share of the axis range
+  color_mismatch: 0.03        # printed versus color, as a share of the scale
+  max_curves: 12
+  max_curve_points: 200
+  max_matrix_side: 50
