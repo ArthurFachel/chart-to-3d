@@ -94,7 +94,7 @@ Layout B aprovado em mockup. O visual final está em `docs/design/`.
 +--------------------------------------------------------------+
 ```
 
-- Fundo preto, grade branca fina, cores do roxo ao amarelo pelo valor e escala ao lado.
+- Fundo preto, grade branca fina, cores do azul ao quase branco pelo valor e escala ao lado. Cores e medidas em `docs/design/tokens.css`.
 - Barras: categoria em um eixo, série em outro, valor na altura. Nunca viram superfície.
 - Matriz: abre em superfície e alterna para blocos. A superfície passa exatamente pelos valores das células, interpola só entre vizinhas visíveis e não atravessa linha oculta nem célula vazia.
 - "Feature" é a categoria nas barras e a linha na matriz. Séries (nas barras) e colunas (na matriz) também podem ser ocultadas. (Proposta)
@@ -105,8 +105,8 @@ Layout B aprovado em mockup. O visual final está em `docs/design/`.
 - "Ver original" mostra o recorte 2D ao lado.
 
 ### 5. Desenho
-- O traço gruda no gráfico e gira junto. Uma cor (rosa), desfazer e limpar. (Proposta)
-- O rosa fica porque não existe na escala de cores e aparece sobre qualquer valor. Como a matriz com traço pode lembrar uma trajetória de treino, título e eixos ficam sempre visíveis, inclusive no PNG. (Proposta)
+- O traço gruda no gráfico e gira junto. Uma cor (laranja com contorno preto), desfazer e limpar. (Proposta)
+- O laranja não existe na escala de cores e aparece sobre qualquer valor. Como a matriz com traço pode lembrar uma trajetória de treino, título e eixos ficam sempre visíveis, inclusive no PNG. (Proposta)
 - Desenhar e girar são modos separados, como no mockup.
 - Superfície e blocos guardam desenhos separados, porque as alturas são diferentes. O traço some enquanto a parte em que foi feito está oculta e volta com ela. (Proposta)
 - Se um valor for corrigido depois, o desenho daquele gráfico é mantido, com aviso de que pode estar fora do lugar. (Proposta)

@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chart-to-3d: protótipo das telas</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--stage); color: var(--text); font: var(--fw) var(--fs-2)/var(--lh) var(--font); overflow: hidden; }
+h1, h2, p, ol, ul, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
+ol, ul { list-style: none; }
+b, h1, h2, strong { font-weight: var(--fw-bold); }
+a { color: inherit; }
+[hidden] { display: none !important; }
+.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.muted { color: var(--text-2); }
+.small { font-size: var(--fs-1); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- Botões e campos ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--control); padding: 0 var(--s-3); border: 1px solid transparent; border-radius: var(--r-2); background: var(--raised); color: var(--text); font: inherit; white-space: nowrap; cursor: pointer; transition: background var(--t-fast), color var(--t-fast); }
+.btn:hover { background: var(--raised-hover); }
+.btn:active { transform: translateY(1px); }
+.btn[aria-pressed="true"] { background: var(--pressed); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.btn.primary { background: var(--accent); color: var(--on-accent); font-weight: var(--fw-bold); }
+.btn.primary:hover { background: #fff; }
+.btn:disabled, .btn.primary:disabled { border-color: var(--line); background: none; color: var(--text-3); font-weight: var(--fw); cursor: not-allowed; transform: none; }
+.btn.quiet { background: none; color: var(--text-2); }
+.btn.quiet:hover { background: var(--raised); color: var(--text); }
+.btn.square { width: var(--control); padding: 0; }
+.btn.hand[aria-pressed="true"], .seg .btn.hand[aria-pressed="true"] { background: var(--hand); box-shadow: none; color: var(--on-hand); }
+.seg { display: inline-flex; border-radius: var(--r-2); background: var(--raised); }
+.seg .btn { background: none; }
+.seg .btn:hover { background: var(--raised-hover); }
+.seg .btn[aria-pressed="true"] { background: var(--pressed); }
+.field { width: 100%; height: var(--control); padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-2); background: var(--stage); color: var(--text); font: inherit; }
+.field::placeholder { color: var(--text-3); }
+.field[aria-invalid="true"] { border-color: var(--error); }
+.field-error { display: flex; gap: 6px; margin-top: var(--s-2); color: var(--error); }
+
+/* ---------- Barra do protótipo (não faz parte do produto) ---------- */
+#proto { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 2px var(--s-2); background: #33251c; font-size: var(--fs-1); white-space: nowrap; }
+#proto b { margin-right: var(--s-2); color: #ffb793; }
+#proto a { padding: 4px 7px; border-radius: var(--r-1); color: #f0ddd2; text-decoration: none; }
+#proto a:hover { background: #4d382b; }
+#proto a[aria-current] { background: #f0ddd2; color: #33251c; }
+.clean #proto { display: none; }
+.clean { grid-template-rows: 0 minmax(0, 1fr) auto; }
+
+/* ---------- Palco ---------- */
+#main { position: relative; min-width: 0; min-height: 0; overflow: hidden; grid-row: 2; }
+#gl { position: absolute; inset: 0; }
+#gl canvas { display: block; touch-action: none; }
+#gl canvas:focus-visible { outline-offset: -3px; }
+.drawing #gl canvas { cursor: crosshair; }
+.screen { position: absolute; inset: 0; }
+
+/* ---------- Faixa de imagens ---------- */
+#strip { grid-row: 3; display: flex; gap: var(--s-3); height: var(--strip); padding: var(--s-2) var(--s-4); background: var(--panel); border-top: 1px solid var(--line); }
+#strip.closed { height: 32px; padding-block: 0; align-items: center; }
+#strip.closed .items, #strip.closed .folder-btn .muted { display: none; }
+#strip.closed .folder-btn { width: auto; height: 28px; flex-direction: row; }
+.folder-btn { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; width: 132px; flex: none; padding: 0 var(--s-2); border: 0; border-radius: var(--r-2); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.folder-btn:hover { background: var(--raised); }
+.folder-btn span:first-child { display: flex; align-items: center; gap: 6px; }
+#strip .items { display: flex; flex: 1; gap: var(--s-2); min-width: 0; overflow-x: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; padding: 2px; margin: -2px; }
+.thumb { display: grid; grid-template-rows: 1fr auto; width: 148px; flex: none; padding: 0; border: 0; border-radius: var(--r-2); background: var(--raised); color: var(--text); font: inherit; font-size: var(--fs-1); text-align: left; overflow: hidden; cursor: pointer; }
+.thumb:hover { background: var(--raised-hover); }
+.thumb i { min-height: 0; background: #fff center/contain no-repeat; }
+.thumb .cap { display: flex; justify-content: space-between; gap: 6px; padding: 5px 7px; line-height: 1.3; }
+.thumb .cap > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb[aria-current] { box-shadow: 0 0 0 2px var(--accent); }
+.state { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--text-2); }
+.state .icon { width: 13px; height: 13px; stroke-width: 2.25; }
+.state.doubt { color: var(--doubt); }
+.state.done { color: var(--accent); }
+#strip .toggle { margin-left: auto; align-self: flex-start; }
+
+/* ---------- Pasta ---------- */
+.intro { display: flex; flex-direction: column; justify-content: center; gap: var(--s-4); width: 470px; height: 100%; margin-left: clamp(32px, 7vw, 120px); padding-block: var(--s-5); }
+.intro h1 { font-size: var(--fs-5); line-height: var(--lh-tight); text-wrap: balance; }
+.intro .muted { max-width: 58ch; }
+.path-row { display: flex; gap: var(--s-2); }
+.intro label { display: block; margin-bottom: 6px; }
+.wordmark { position: absolute; left: clamp(32px, 7vw, 120px); top: var(--s-5); font-weight: var(--fw-bold); font-size: var(--fs-3); }
+
+/* ---------- Telas com barra superior ---------- */
+.topbar { position: absolute; inset: 0 0 auto; z-index: 3; display: flex; align-items: center; gap: var(--s-2); height: var(--topbar); padding: 0 var(--s-4); }
+.solid .topbar { background: var(--panel); border-bottom: 1px solid var(--line); }
+.title { min-width: 0; margin-right: auto; padding-right: var(--s-4); line-height: 1.35; }
+.title h1 { overflow: hidden; font-size: var(--fs-3); text-overflow: ellipsis; white-space: nowrap; }
+.title button, .title span { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-1); }
+.title button { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
+.title button:hover { color: var(--text); }
+
+/* ---------- Recorte ---------- */
+.canvas-area { position: absolute; inset: var(--topbar) 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-5); padding: var(--s-6) var(--s-5) var(--s-5); }
+#cropWrap { position: relative; width: min(100%, 1240px, calc((100vh - 390px) * var(--ratio))); aspect-ratio: var(--ratio); touch-action: none; }
+#cropWrap img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.crop { position: absolute; padding: 0; border: 2px solid #3c4754; background: transparent; color: var(--text); font: inherit; cursor: pointer; transition: background var(--t-fast); }
+.crop span { position: absolute; left: -2px; bottom: 100%; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: var(--r-1) var(--r-1) 0 0; background: #3c4754; font-size: var(--fs-1); white-space: nowrap; }
+.crop:hover { background: rgb(36 71 223 / .1); border-color: var(--ramp-02); }
+.crop:hover span { background: var(--ramp-02); color: #fff; }
+.crop.no { border-style: dashed; cursor: not-allowed; }
+.crop.no:hover { background: none; border-color: #3c4754; } .crop.no:hover span { background: #3c4754; }
+.drawing-crop .crop { opacity: .28; pointer-events: none; }
+.drawing-crop #cropWrap { cursor: crosshair; }
+#myCrop { position: absolute; border: 2px solid var(--hand-on-light); box-shadow: 0 0 0 9999px rgb(0 0 0 / .5); clip-path: none; }
+#cropWrap.clipped { overflow: hidden; }
+#myCrop b { position: absolute; width: 12px; height: 12px; background: var(--hand); border: 2px solid #fff; outline: 1px solid var(--hand-on-light); }
+#myCrop b:nth-child(1) { left: -7px; top: -7px; cursor: nwse-resize; } #myCrop b:nth-child(2) { right: -7px; top: -7px; cursor: nesw-resize; }
+#myCrop b:nth-child(3) { left: -7px; bottom: -7px; cursor: nesw-resize; } #myCrop b:nth-child(4) { right: -7px; bottom: -7px; cursor: nwse-resize; }
+
+/* ---------- Mensagens: lendo, erro, não suportado ---------- */
+.message { display: grid; grid-template-columns: minmax(0, 560px) 400px; align-items: center; justify-content: center; gap: var(--s-7); height: 100%; padding: var(--s-6); }
+.message .pic { position: relative; background: #fff; overflow: hidden; }
+.message .pic svg { display: block; width: 100%; height: auto; }
+.message h1 { margin-bottom: var(--s-3); font-size: var(--fs-5); line-height: var(--lh-tight); }
+.message p + p { margin-top: var(--s-2); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-5); }
+.progress { height: 4px; margin: var(--s-4) 0; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); transition: width var(--t-base) var(--ease); }
+.steps li { display: flex; align-items: center; gap: var(--s-2); padding: 3px 0; color: var(--text-3); }
+.steps .done { color: var(--text-2); } .steps .now { color: var(--text); font-weight: var(--fw-bold); }
+.found { fill: none; stroke: var(--ramp-02); stroke-width: 3; }
+
+/* ---------- Sobreposta ou empilhada ---------- */
+.ask { display: grid; grid-template-columns: 200px minmax(0, 720px); align-items: center; justify-content: center; gap: 56px; overflow: auto; height: 100%; padding: var(--s-5) var(--s-6); }
+.ask .pic { background: #fff; }
+.ask .pic svg { display: block; width: 100%; }
+.ask h1 { font-size: var(--fs-5); line-height: var(--lh-tight); }
+.ask .lead { margin: var(--s-2) 0 var(--s-5); max-width: 66ch; }
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); }
+.option { display: grid; grid-template-rows: auto auto 1fr; padding: var(--s-4); border: 1px solid var(--line-strong); border-radius: var(--r-3); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background var(--t-fast), border-color var(--t-fast); }
+.option:hover { background: var(--raised); border-color: var(--accent); }
+.option b { font-size: var(--fs-4); }
+.option svg { align-self: end; width: 100%; margin-top: var(--s-3); }
+.option text { fill: var(--text); font: 12px var(--font); }
+.option text.t2 { fill: var(--text-2); font-size: 11px; }
+
+/* ---------- Conferência e marcação manual ---------- */
+.check { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); padding-top: var(--topbar); }
+.check.wide { grid-template-columns: minmax(0, 1fr) var(--side-wide); }
+.sheet { position: relative; min-width: 0; min-height: 0; padding: 36px 56px 60px; overflow: hidden; background: #05070a; }
+.sheet > svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: none; }
+.zoom { position: absolute; left: var(--s-4); bottom: var(--s-4); display: flex; background: var(--panel); border-radius: var(--r-2); }
+.panel { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
+.panel > * { padding-inline: var(--s-4); }
+.panel .head { display: flex; align-items: center; gap: var(--s-2); padding-block: var(--s-3); }
+.panel .head label { color: var(--text-2); } .panel .head select { flex: 1; }
+.doubts { display: flex; align-items: center; gap: var(--s-2); min-height: 40px; padding-block: 4px; background: var(--doubt); color: var(--on-doubt); font-weight: var(--fw-bold); }
+.doubts .btn { margin-left: auto; height: var(--control-small); background: var(--on-doubt); color: var(--doubt); }
+.doubts.none { background: var(--raised); color: var(--text-2); font-weight: var(--fw); }
+.table-scroll { flex: 1; min-height: 0; padding-block: var(--s-2) var(--s-3); overflow: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+thead th { position: sticky; top: calc(var(--s-2) * -1); z-index: 1; background: var(--panel); font-weight: var(--fw); }
+th, td { padding: 1px; }
+.name { width: 100%; height: var(--control-small); padding: 0 5px; border: 1px solid transparent; border-radius: var(--r-1); background: none; color: var(--text); font: inherit; text-overflow: ellipsis; }
+.name:hover { border-color: var(--line-strong); }
+.name:focus { background: var(--stage); }
+thead .name { color: var(--text-2); font-size: var(--fs-1); text-align: right; }
+.cell { width: 100%; height: var(--control-small); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--stage); color: var(--text); font: inherit; text-align: right; }
+.cell:hover { border-color: var(--line-strong); }
+.cell:focus { outline: 2px solid var(--focus); outline-offset: 0; }
+.cell.doubt { border: 1px dashed var(--doubt); color: var(--doubt); }
+.cell.edited { color: var(--hand); }
+.cell.bad { border-color: var(--error); color: var(--error); }
+.swatch { display: inline-block; width: 8px; height: 8px; margin-left: 4px; border: 1px solid var(--line-strong); }
+.wide .cell { padding: 0 4px; }
+.inspect { padding-block: var(--s-3) var(--s-4); border-top: 1px solid var(--line); min-height: 148px; }
+.inspect .val { font-size: var(--fs-4); font-weight: var(--fw-bold); }
+.inspect .why { display: flex; gap: 6px; margin-top: 4px; color: var(--doubt); }
+.inspect .actions { margin-top: var(--s-3); }
+.legend { display: flex; gap: var(--s-4); padding-block: var(--s-2); border-top: 1px solid var(--line); color: var(--text-2); font-size: var(--fs-1); }
+.legend i { display: inline-block; width: 14px; height: 9px; margin-right: 5px; border: 1.5px solid; }
+
+.box { fill: transparent; stroke: transparent; cursor: pointer; vector-effect: non-scaling-stroke; }
+.box:hover { stroke: #10141a; stroke-width: 2; }
+.box.doubt { stroke: var(--doubt-on-light); stroke-width: 2; stroke-dasharray: 5 3; }
+.box.edited { stroke: var(--hand-on-light); stroke-width: 2; }
+.box.on { stroke: #000; stroke-width: 3; stroke-dasharray: none; }
+.tag { pointer-events: none; }
+.tag rect { fill: #fff; fill-opacity: .88; } .tag text { fill: #10141a; font-family: var(--font); font-variant-numeric: tabular-nums; }
+.tag.doubt rect { fill: var(--doubt); fill-opacity: 1; stroke: var(--doubt-on-light); }
+.tag.edited text { fill: var(--hand-on-light); font-weight: 700; }
+.tag.on rect { fill: #10141a; fill-opacity: 1; stroke: none; } .tag.on text { fill: #fff; font-weight: 700; }
+.tag.doubt.on rect { fill: var(--doubt); stroke: #000; } .tag.doubt.on text { fill: #10141a; }
+.ruler line { stroke: var(--hand-on-light); vector-effect: non-scaling-stroke; stroke-width: 2; }
+.ruler .grab { stroke: transparent; stroke-width: 28; }
+.ruler rect { fill: var(--hand); stroke: var(--hand-on-light); } .ruler text { fill: #000; font-family: var(--font); font-weight: 700; text-anchor: middle; }
+.ruler { cursor: ew-resize; } .ruler.v { cursor: ns-resize; }
+.ruler:focus-visible { outline: none; } .ruler:focus-visible rect { stroke: #000; stroke-width: 3; }
+.mark path { stroke: var(--hand-on-light); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.mark circle { fill: var(--hand); stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.gridline { stroke: var(--hand-on-light); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.corner { fill: var(--hand); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
+.marking > svg { cursor: crosshair; }
+
+.manual-steps { padding-block: var(--s-4); overflow: auto; flex: 1; }
+.manual-steps h2 { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: var(--fs-2); }
+.manual-steps section + section { margin-top: var(--s-5); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-top: var(--s-2); }
+.pair label { color: var(--text-2); font-size: var(--fs-1); }
+.loupe { height: 132px; margin: 0 var(--s-4) var(--s-3); padding: 0; position: relative; background: #fff no-repeat; image-rendering: pixelated; border-radius: var(--r-1); }
+.loupe::before, .loupe::after { content: ""; position: absolute; background: var(--hand-on-light); }
+.loupe::before { left: 0; right: 0; top: 50%; height: 1px; } .loupe::after { top: 0; bottom: 0; left: 50%; width: 1px; }
+.marks li { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.panel .foot { display: flex; gap: var(--s-2); padding-block: var(--s-3); border-top: 1px solid var(--line); }
+.panel .foot .primary { margin-left: auto; }
+
+/* ---------- 3D ---------- */
+#s3d { pointer-events: none; }
+#s3d > * { pointer-events: auto; }
+#s3d .topbar { pointer-events: none; }
+#s3d .topbar > * { pointer-events: auto; }
+#s3d .title { text-shadow: 0 0 4px #000, 0 0 4px #000; }
+.features { position: absolute; left: var(--s-4); top: 68px; width: var(--list); max-height: calc(100% - 84px); display: flex; flex-direction: column; background: var(--veil); }
+.features .seg { display: flex; } .features .seg .btn { flex: 1; height: var(--control-small); padding: 0 6px; }
+.stepper { display: flex; gap: 4px; margin: var(--s-2) 0 4px; }
+.stepper .btn { height: var(--control-small); } .stepper #all { flex: 1; }
+.count { margin: 6px 0 4px 8px; }
+.list { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.row { display: flex; align-items: center; height: var(--control-small); border-radius: var(--r-1); }
+.row:hover { background: var(--raised); }
+.row button { height: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: var(--r-1); }
+.row button:focus-visible { outline-offset: -2px; }
+.row .label { flex: 1; min-width: 0; padding: 0 8px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.row .eye { display: grid; place-items: center; width: 32px; color: var(--text-3); }
+.row .eye:hover { color: var(--text); }
+.row.off { color: var(--text-3); }
+.row.solo { background: var(--accent); color: var(--on-accent); } .row.solo .eye { color: var(--on-accent); }
+.row .warn { color: var(--doubt); width: 13px; height: 13px; stroke-width: 2.25; } .row.solo .warn { color: var(--on-accent); }
+
+.right { position: absolute; right: var(--s-4); top: 68px; bottom: var(--s-4); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-3); pointer-events: none; }
+.right > * { pointer-events: auto; }
+#pick { width: 208px; padding: var(--s-3); border-radius: var(--r-2); background: var(--panel); }
+#pick .val { font-size: var(--fs-4); font-weight: var(--fw-bold); line-height: 1.4; }
+#pick .why { display: flex; gap: 6px; margin-top: 4px; color: var(--doubt); font-size: var(--fs-1); }
+#pick .btn { width: 100%; height: var(--control-small); margin-top: var(--s-2); }
+#pick .who { display: flex; justify-content: space-between; gap: 6px; } #pick .who span { overflow-wrap: anywhere; }
+#pick .who button { padding: 0; width: 20px; height: 20px; flex: none; display: grid; place-items: center; border: 0; background: none; color: var(--text-2); cursor: pointer; }
+.scale { display: flex; gap: 6px; height: 224px; margin-top: auto; margin-bottom: var(--s-4); }
+.scale .ticks { position: relative; width: 44px; font-size: var(--fs-1); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.scale .ticks span { position: absolute; right: 0; transform: translateY(50%); line-height: 1; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+.scale .bar { position: relative; width: 12px; background: var(--ramp-gradient); }
+.scale .notch { position: absolute; left: -5px; right: -5px; height: 2px; background: #fff; box-shadow: 0 0 0 1px #000; transform: translateY(50%); transition: bottom var(--t-base) var(--ease); }
+#orig { width: 380px; padding: var(--s-2); background: #fff; } #orig svg { display: block; width: 100%; height: auto; }
+.drawbar { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-2); padding: 4px 4px 4px var(--s-3); border-radius: var(--r-2); background: var(--panel); white-space: nowrap; }
+.drawbar .ink { width: 18px; height: 5px; border-radius: 3px; background: var(--hand); outline: 1px solid #000; }
+.drawbar .btn { height: var(--control-small); }
+.viewer-hint { position: absolute; left: 50%; bottom: var(--s-4); transform: translateX(-50%); color: var(--text-2); text-shadow: 0 0 4px #000, 0 0 4px #000; }
+.viewer #strip { display: none; }
+
+/* ---------- Diálogos e avisos ---------- */
+dialog { width: 560px; max-width: calc(100vw - 32px); padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-3); background: var(--panel); color: var(--text); }
+dialog::backdrop { background: rgb(0 0 0 / .62); }
+dialog[open] { animation: open var(--t-base) var(--ease); }
+@keyframes open { from { opacity: 0; transform: translateY(8px); } }
+dialog header, dialog footer { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-4) var(--s-5); }
+dialog header h2 { margin-right: auto; font-size: var(--fs-4); }
+dialog footer { justify-content: flex-end; border-top: 1px solid var(--line); }
+dialog .body { display: grid; gap: var(--s-4); padding: 0 var(--s-5) var(--s-5); }
+.radio { display: grid; grid-template-columns: 20px 1fr; gap: 0 var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-2); cursor: pointer; }
+.radio + .radio { margin-top: var(--s-2); }
+.radio:has(:checked) { border-color: var(--accent); background: var(--raised); }
+.radio input, .tick input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--accent); }
+.radio span { grid-column: 2; color: var(--text-2); }
+.tick { display: flex; gap: var(--s-2); cursor: pointer; }
+.notice { display: flex; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-2); background: var(--raised); }
+.notice .icon { margin-top: 1px; color: var(--text-2); } .notice.doubt .icon { color: var(--doubt); }
+.keys { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 8px 14px; } .keys dt { text-align: right; } 
+kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: var(--r-1); font: var(--fs-1) var(--font); text-align: center; }
+#toast { position: absolute; left: 50%; bottom: var(--s-5); z-index: 5; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-4); transform: translateX(-50%); border-radius: var(--r-2); background: var(--text); color: #10141a; }
+
+@media (max-width: 1180px) { .topbar .btn .txt { display: none; } .message, .ask { gap: var(--s-5); } }
+@media (max-width: 900px) { .check, .check.wide { grid-template-columns: minmax(0, 1fr) 300px; } .message, .ask { grid-template-columns: minmax(0, 1fr); overflow: auto; } .message .pic, .ask .pic { max-width: 320px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" /></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" /></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" /></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></symbol>
+<symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-rotate-3d" viewBox="0 0 24 24"><path d="m15.194 13.707 3.814 1.86-1.86 3.814" /><path d="M16.472 7.528A5 10 0 1 0 13 21.798" /><path d="M21.798 11A10 5 0 1 0 19 15.57" /></symbol>
+<symbol id="i-locate-fixed" viewBox="0 0 24 24"><line x1="2" x2="5" y1="12" y2="12" /><line x1="19" x2="22" y1="12" y2="12" /><line x1="12" x2="12" y1="2" y2="5" /><line x1="12" x2="12" y1="19" y2="22" /><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="3" /></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></symbol>
+<symbol id="i-spline" viewBox="0 0 24 24"><circle cx="19" cy="5" r="2" /><circle cx="5" cy="19" r="2" /><path d="M5 17A12 12 0 0 1 17 5" /></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+<symbol id="i-circle-dashed" viewBox="0 0 24 24"><path d="M10.1 2.182a10 10 0 0 1 3.8 0" /><path d="M13.9 21.818a10 10 0 0 1-3.8 0" /><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7" /><path d="M2.182 13.9a10 10 0 0 1 0-3.8" /><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69" /><path d="M21.818 10.1a10 10 0 0 1 0 3.8" /><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69" /><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7" /></symbol>
+<symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M4.929 4.929 19.07 19.071" /></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+<symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6" /></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+<symbol id="i-move-horizontal" viewBox="0 0 24 24"><path d="m18 8 4 4-4 4" /><path d="M2 12h20" /><path d="m6 8-4 4 4 4" /></symbol>
+<symbol id="i-move-vertical" viewBox="0 0 24 24"><path d="M12 2v20" /><path d="m8 18 4 4 4-4" /><path d="m8 6 4-4 4 4" /></symbol>
+<symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01" /><path d="M12 12h.01" /><path d="M14 8h.01" /><path d="M16 12h.01" /><path d="M18 8h.01" /><path d="M6 8h.01" /><path d="M7 16h10" /><path d="M8 12h.01" /><rect width="20" height="16" x="2" y="4" rx="2" /></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
+<symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="22" x2="18" y1="12" y2="12" /><line x1="6" x2="2" y1="12" y2="12" /><line x1="12" x2="12" y1="6" y2="2" /><line x1="12" x2="12" y1="22" y2="18" /></symbol>
+<symbol id="i-grid-3x3" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M3 9h18" /><path d="M3 15h18" /><path d="M9 3v18" /><path d="M15 3v18" /></symbol>
+<symbol id="i-chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol>
+<symbol id="i-layers-2" viewBox="0 0 24 24"><path d="M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74z" /><path d="m20 14.285 1.5.845a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74l1.5-.845" /></symbol>
+<symbol id="i-chart-bar-stacked" viewBox="0 0 24 24"><path d="M11 13v4" /><path d="M15 5v4" /><path d="M3 3v16a2 2 0 0 0 2 2h16" /><rect x="7" y="13" width="9" height="4" rx="1" /><rect x="7" y="5" width="12" height="4" rx="1" /></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M3 5h.01" /><path d="M3 12h.01" /><path d="M3 19h.01" /><path d="M8 5h13" /><path d="M8 12h13" /><path d="M8 19h13" /></symbol>
+<symbol id="i-scan-search" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><circle cx="12" cy="12" r="3" /><path d="m16 16-1.9-1.9" /></symbol>
+</svg>
+
+<nav id="proto" aria-label="Telas do protótipo"><b>Protótipo</b></nav>
+
+<main id="main">
+  <div id="gl"></div>
+
+  <!-- Pasta -->
+  <section class="screen" id="sFolder" hidden>
+    <span class="wordmark">chart-to-3d</span>
+    <div class="intro">
+      <h1 id="folderTitle"></h1>
+      <p class="muted" id="folderText"></p>
+      <div><button class="btn primary" id="chooseFolder"><svg class="icon"><use href="#i-folder-open"/></svg>Escolher pasta</button></div>
+      <form id="pathForm" novalidate>
+        <label for="path">Ou cole o caminho da pasta</label>
+        <div class="path-row"><input class="field" id="path" autocomplete="off" spellcheck="false" placeholder="D:\graficos"><button class="btn">Abrir</button></div>
+        <p class="field-error" id="pathError" role="alert" hidden><svg class="icon"><use href="#i-triangle-alert"/></svg><span></span></p>
+      </form>
+      <p class="muted small">As imagens não são alteradas e nada sai deste computador.</p>
+    </div>
+  </section>
+
+  <!-- Recorte -->
+  <section class="screen solid" id="sCrop" hidden>
+    <div class="topbar"><div class="title"><h1>Escolha um gráfico</h1><span id="cropFile"></span></div>
+      <button class="btn hand" id="drawCrop" aria-pressed="false"><svg class="icon"><use href="#i-crop"/></svg>Desenhar recorte</button>
+      <button class="btn primary" id="openCrop" hidden>Abrir recorte</button></div>
+    <div class="canvas-area"><div id="cropWrap"></div><p class="muted" id="cropHelp"></p></div>
+  </section>
+
+  <!-- Lendo, erro, não suportado -->
+  <section class="screen" id="sMessage" hidden><div class="message"><div class="pic" id="msgPic"></div><div id="msgBody" aria-live="polite"></div></div></section>
+
+  <!-- Sobreposta ou empilhada -->
+  <section class="screen" id="sAsk" hidden></section>
+
+  <!-- Conferência e marcação manual -->
+  <section class="screen solid check" id="sCheck" hidden>
+    <div class="topbar">
+      <div class="title"><h1 id="checkTitle"></h1><button id="checkCrop"></button></div>
+      <button class="btn hand" id="axisBtn" aria-pressed="false" title="Ajustar eixo (X)"><svg class="icon"><use href="#i-move-horizontal"/></svg><span class="txt">Ajustar eixo</span></button>
+      <button class="btn hand" id="manualBtn" aria-pressed="false" title="Marcar à mão (M)"><svg class="icon"><use href="#i-crosshair"/></svg><span class="txt">Marcar à mão</span></button>
+      <button class="btn" id="restore"><svg class="icon"><use href="#i-rotate-ccw"/></svg><span class="txt">Restaurar leitura</span></button>
+      <button class="btn primary" id="go3d">Ver em 3D</button>
+    </div>
+    <div class="sheet" id="sheet"><svg id="svg" role="group" aria-label="Imagem original com os valores lidos"></svg>
+      <div class="zoom"><button class="btn quiet square" data-zoom="1.25" aria-label="Diminuir imagem"><svg class="icon"><use href="#i-minus"/></svg></button><button class="btn quiet" data-zoom="0">Ajustar à tela</button><button class="btn quiet square" data-zoom=".8" aria-label="Aumentar imagem"><svg class="icon"><use href="#i-plus"/></svg></button></div></div>
+    <aside class="panel" id="panel" aria-label="Valores lidos"></aside>
+  </section>
+
+  <!-- 3D: programa e arquivo exportado usam o mesmo bloco -->
+  <section class="screen" id="s3d" hidden>
+    <div class="topbar">
+      <div class="title"><h1 id="t3d"></h1><button id="crop3d"></button><span id="viewerSub"></span></div>
+      <div class="seg" id="shapeSeg" role="group" aria-label="Forma"><button class="btn" data-shape="surface" title="Superfície (V)"><svg class="icon"><use href="#i-spline"/></svg><span class="txt">Superfície</span></button><button class="btn" data-shape="blocks" title="Blocos (V)"><svg class="icon"><use href="#i-box"/></svg><span class="txt">Blocos</span></button></div>
+      <div class="seg app-only" role="group" aria-label="Modo do mouse"><button class="btn" id="modeTurn" title="Girar (D alterna)"><svg class="icon"><use href="#i-rotate-3d"/></svg><span class="txt">Girar</span></button><button class="btn hand" id="modeDraw" title="Desenhar (D)"><svg class="icon"><use href="#i-pencil"/></svg><span class="txt">Desenhar</span></button></div>
+      <button class="btn" id="origBtn" aria-pressed="false" title="Ver original (O)"><svg class="icon"><use href="#i-image"/></svg><span class="txt">Original</span></button>
+      <button class="btn" id="center" title="Centralizar (C)"><svg class="icon"><use href="#i-locate-fixed"/></svg><span class="txt">Centralizar</span></button>
+      <button class="btn app-only" id="toCheck" title="Conferir valores"><svg class="icon"><use href="#i-list"/></svg><span class="txt">Valores</span></button>
+      <button class="btn primary app-only" id="exportBtn" title="Exportar (E)"><svg class="icon"><use href="#i-download"/></svg>Exportar</button>
+      <button class="btn quiet square" id="keysBtn" aria-label="Atalhos de teclado" title="Atalhos (?)"><svg class="icon"><use href="#i-keyboard"/></svg></button>
+    </div>
+    <div class="drawbar" id="drawbar" hidden><i class="ink"></i><span>Arraste sobre o gráfico. Segure Espaço para girar.</span><button class="btn quiet" id="undo"><svg class="icon"><use href="#i-undo-2"/></svg>Desfazer</button><button class="btn quiet" id="clear"><svg class="icon"><use href="#i-trash-2"/></svg>Limpar</button></div>
+    <aside class="features" aria-label="Itens do gráfico">
+      <div class="seg" role="group" aria-label="Lista"><button class="btn" data-axis="r"></button><button class="btn" data-axis="c"></button></div>
+      <div class="stepper"><button class="btn square" id="prev" aria-label="Anterior" title="Anterior (J)"><svg class="icon"><use href="#i-chevron-left"/></svg></button><button class="btn square" id="next" aria-label="Próxima" title="Próxima (K)"><svg class="icon"><use href="#i-chevron-right"/></svg></button><button class="btn" id="all" title="Mostrar todas (T)">Todas</button></div>
+      <p class="count small muted" id="count" aria-live="polite"></p>
+      <ul class="list" id="list"></ul>
+    </aside>
+    <div class="right">
+      <div id="pick" aria-live="polite" hidden></div>
+      <div id="orig" role="img" aria-label="Recorte original" hidden></div>
+      <div class="scale" aria-hidden="true"><div class="ticks"></div><div class="bar"><i class="notch" hidden></i></div></div>
+    </div>
+    <p class="viewer-hint" id="viewerHint" hidden>Arraste para girar, role para aproximar e clique em um valor para ver o número.</p>
+  </section>
+
+  <div id="toast" role="status" hidden></div>
+</main>
+
+<nav id="strip" aria-label="Imagens da pasta">
+  <button class="folder-btn" id="changeFolder" title="Trocar pasta"><span><svg class="icon"><use href="#i-folder-open"/></svg><b>figures</b></span><span class="muted small">6 imagens</span><span class="muted small">Trocar pasta</span></button>
+  <div class="items"></div>
+  <button class="btn quiet square toggle" id="stripToggle" aria-expanded="true" aria-label="Recolher imagens" title="Recolher imagens (G)"><svg class="icon"><use href="#i-chevron-down"/></svg></button>
+</nav>
+
+<dialog id="exportDlg" aria-labelledby="exportH">
+  <form method="dialog">
+    <header><h2 id="exportH">Exportar gráfico</h2><button class="btn quiet square" aria-label="Fechar" value="cancel"><svg class="icon"><use href="#i-x"/></svg></button></header>
+    <div class="body">
+      <fieldset aria-label="Formato">
+        <label class="radio"><input type="radio" name="fmt" value="html" checked autofocus><b>HTML interativo</b><span>Para abrir no PC, sem internet e sem instalar nada. Dá para girar, isolar e ver os valores.</span></label>
+        <label class="radio"><input type="radio" name="fmt" value="png"><b>Imagem PNG</b><span>A vista atual, com título, eixos e escala. Boa para ver no celular.</span></label>
+      </fieldset>
+      <label id="incOrig" class="tick"><input type="checkbox" checked><span>Incluir o recorte original da imagem</span></label>
+      <div class="notice" id="hiddenNotice"><svg class="icon"><use href="#i-eye-off"/></svg><span></span></div>
+      <div class="notice doubt" id="doubtNotice"><svg class="icon"><use href="#i-triangle-alert"/></svg><span></span></div>
+      <div><label for="fname">Nome do arquivo</label><input class="field" id="fname" style="margin-top:6px"></div>
+    </div>
+    <footer><button class="btn quiet" value="cancel">Cancelar</button><button class="btn primary" id="download" value="ok"><svg class="icon"><use href="#i-download"/></svg><span>Baixar HTML</span></button></footer>
+  </form>
+</dialog>
+
+<dialog id="keysDlg" aria-labelledby="keysH">
+  <form method="dialog"><header><h2 id="keysH">Atalhos de teclado</h2><button class="btn quiet square" aria-label="Fechar"><svg class="icon"><use href="#i-x"/></svg></button></header>
+  <div class="body"><dl class="keys">
+    <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Anterior, próxima</dd><dt><kbd>N</kbd></dt><dd>Próxima dúvida</dd>
+    <dt><kbd>T</kbd></dt><dd>Mostrar todas</dd><dt><kbd>Enter</kbd></dt><dd>Confirmar valor</dd>
+    <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Mudar o valor selecionado</dd><dt><kbd>X</kbd></dt><dd>Ajustar eixo</dd>
+    <dt><kbd>Shift</kbd> + setas</dt><dd>Girar</dd><dt><kbd>M</kbd></dt><dd>Marcar à mão</dd>
+    <dt><kbd>+</kbd> <kbd>-</kbd></dt><dd>Aproximar, afastar</dd><dt><kbd>PgUp</kbd> <kbd>PgDn</kbd></dt><dd>Trocar de imagem</dd>
+    <dt><kbd>H</kbd></dt><dd>Ocultar a barra ou o bloco</dd><dt><kbd>G</kbd></dt><dd>Recolher imagens</dd>
+    <dt><kbd>V</kbd></dt><dd>Superfície ou blocos</dd><dt><kbd>E</kbd></dt><dd>Exportar</dd>
+    <dt><kbd>D</kbd></dt><dd>Desenhar ou girar</dd><dt><kbd>Esc</kbd></dt><dd>Fechar ou desmarcar</dd>
+    <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Desfazer traço</dd><dt><kbd>?</kbd></dt><dd>Esta lista</dd>
+    <dt><kbd>O</kbd></dt><dd>Ver original</dd><dt><kbd>C</kbd></dt><dd>Centralizar</dd>
+  </dl></div></form>
+</dialog>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+<script type="module">
+/* =====================================================================
+   DADOS DE DEMONSTRAÇÃO
+   Valores reais das figuras públicas de cl-bibliometrics. As marcas de
+   dúvida de countries.png são ilustrativas; as de growth.png seguem as
+   regras do projeto (menos de 3 px, cor diferente da legenda).
+   ===================================================================== */
+const br = (v, d = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const years = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => String(a + i));
+const CHARTS = {
+  benchmarks: {
+    file: 'benchmarks.png', size: [1950, 720], crop: [0, 96, 1400, 610], cropNo: '1 de 2', kind: 'matrix',
+    title: 'Benchmark family, share of works that name or cite any benchmark',
+    rows: ['MNIST-scale', 'CIFAR', 'ImageNet-scale', 'CL-native', 'pre-trained era', 'detection & segmentation', 'RL', 'NLP & LLM'], cols: years(2018, 2026),
+    v: [[47,31,26,21,18,12,13,15,17],[53,53,58,60,56,61,54,38,31],[40,35,39,44,47,53,56,47,37],[4,6,8,8,8,7,5,3,4],[6,17,10,12,8,16,17,24,20],[4,10,13,10,13,11,10,13,15],[9,5,4,3,3,2,3,1,1],[0,7,6,4,4,6,4,9,14]],
+    max: 65, step: 10, dec: 0, unit: '%', source: 'número escrito na célula, conferido pela cor', doubts: {},
+    box: (r, c) => [310 + c * 103.67, 140 + r * 62.88, 103.67, 62.88],
+  },
+  countries: {
+    file: 'countries.png', size: [1800, 690], crop: [0, 96, 900, 594], cropNo: '1 de 2', kind: 'bars', dir: 'h',
+    title: 'Share of works with an author in each country',
+    rows: ['CN', 'US', 'GB', 'IT', 'DE', 'KR', 'IN', 'SG'], cols: ['2015-2019', '2020-2022', '2023-2026'], colors: ['#9db4c0', '#5c8aa6', '#2b5d7d'],
+    v: [[19.29,31.09,52.79],[39.55,29.69,17.98],[9.65,8.67,5.78],[3.54,6.34,3.95],[7.07,6.34,3.73],[7.72,5.54,3.88],[1.93,4.20,4.51],[3.54,3.80,4.10]],
+    max: 55, step: 10, dec: 1, unit: '%', source: 'eixo', axis: [{ p: 67.4, v: 0 }, { p: 801.3, v: 50 }],
+    doubts: { '7-2': 'O nome da barra foi lido com pouca certeza.' },
+    lane: (r, c) => [160.5 + r * 57.6 + c * 15.4, 15],
+  },
+  drivers: {
+    file: 'drivers.png', size: [1650, 600], crop: [0, 0, 815, 600], cropNo: '1 de 2', kind: 'bars', dir: 'v',
+    title: 'Whose PEFT/LLM work gets built on, by when it appeared',
+    rows: ['CN 2018-2023', 'US 2018-2023', 'company 2018-2023', 'CN 2024-2025', 'US 2024-2025', 'company 2024-2025'], cols: ['share of PEFT/LLM works', 'share of in-corpus citations to them'], colors: ['#b8b8b8', '#bf4f4c'],
+    v: [[.393,.225],[.347,.662],[.321,.653],[.608,.771],[.187,.155],[.168,.154]],
+    max: .8, step: .2, dec: 2, unit: '', source: 'eixo', axis: [{ p: 512, v: 0 }, { p: 60, v: .8 }], doubts: {},
+    lane: (r, c) => [[142, 240, 337, 532, 629, 726][r] - 39 + c * 39, 39],
+  },
+  growth: {
+    file: 'growth.png', size: [1350, 720], crop: [0, 0, 1350, 720], cropNo: 'único', kind: 'bars', dir: 'v',
+    title: 'Continual learning publications per year (OpenAlex, deduplicated)',
+    rows: years(2010, 2026), cols: ['broad (any mention, in scope)', 'focused (CL is the topic)'], colors: ['#dee5eb', '#2b5d7d'],
+    v: [[18,8],[30,15],[16,4],[26,14],[30,11],[33,17],[48,19],[81,45],[195,132],[329,237],[515,388],[816,616],[1027,756],[1542,1166],[2190,1577],[3015,2112],[3334,2133]],
+    max: 3500, step: 500, dec: 0, unit: '', source: 'eixo', axis: [{ p: 640, v: 0 }, { p: 53, v: 3500 }], doubts: { '16-1': 'A cor é diferente da cor da legenda.' },
+    lane: r => [172.5 + r * 64.5, 52], overlap: true,
+  },
+  overview: {
+    file: 'overview.png', size: [2100, 690], crop: [0, 0, 640, 650], cropNo: '1 de 3', kind: 'bars', dir: 'v',
+    title: 'The field took off', rows: years(2018, 2026), cols: ['new continual learning papers per year'], colors: ['#2b5d7d'],
+    v: [[132],[237],[388],[616],[756],[1166],[1577],[2112],[2133]],
+    max: 2200, step: 500, dec: 0, unit: '', source: 'número escrito na barra', noAxis: true, printed: true, axis: [{ p: 598, v: 0 }, { p: 123, v: 2112 }], doubts: {},
+    lane: r => [50 + r * 63.2, 48],
+  },
+  subareas: { file: 'subareas.png', size: [1800, 690], crop: [0, 96, 890, 560], cropNo: '1 de 2', kind: 'none', title: 'Method family (share of works, multi-label)' },
+};
+CHARTS.growth.v.forEach((r, i) => r.forEach((v, j) => { if (v < 17.9) CHARTS.growth.doubts[`${i}-${j}`] = 'A barra tem menos de 3 pixels de altura na imagem.'; }));
+const CROPS = {
+  overview: [[0, 0, 640, 640, 'Barras', 'overview'], [668, 0, 764, 640, 'Linhas, não lido'], [1400, 0, 696, 640, 'Linhas, não lido']],
+  countries: [[0, 100, 882, 585, 'Barras', 'countries'], [892, 100, 904, 585, 'Linhas, não lido']],
+  benchmarks: [[10, 100, 1380, 605, 'Matriz', 'benchmarks'], [1398, 100, 548, 605, 'Linhas, não lido']],
+  drivers: [[4, 4, 810, 590, 'Barras', 'drivers'], [815, 4, 830, 590, 'Linhas, não lido']],
+  subareas: [[4, 96, 884, 560, 'Linhas, não lido'], [900, 96, 895, 560, 'Linhas, não lido']],
+  growth: [[4, 4, 1342, 712, 'Barras', 'growth']],
+};
+const STATUS = { benchmarks: ['done', 'check', 'Conferido'], countries: ['doubt', 'triangle-alert', '1'], drivers: ['', 'circle-dashed', 'Não lido'], growth: ['doubt', 'triangle-alert', '8'], overview: ['', 'circle-dashed', 'Não lido'], subareas: ['', 'ban', 'Sem suporte'] };
+
+/* Estado do trabalho por gráfico: valores, dúvidas, itens ocultos, traços. */
+const WORK = {};
+function work(id) {
+  return WORK[id] ??= (c => ({ v: c.v?.map(r => [...r]), doubts: { ...c.doubts }, edited: {}, rows: [...(c.rows || [])], cols: [...(c.cols || [])],
+    axis: c.axis?.map(a => ({ ...a })), offR: new Set(), offC: new Set(), offB: new Set(), solo: null, pick: null, shape: 'surface', ink: [], answer: null }))(CHARTS[id]);
+}
+
+/* ===================== Utilitários ===================== */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const icon = n => `<svg class="icon" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+const NS = 'http://www.w3.org/2000/svg';
+const S = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.append(e); return e; };
+const num = (id, v) => v == null ? 'sem valor' : br(v, CHARTS[id].dec) + CHARTS[id].unit;
+const cropSvg = (id, inner = '') => { const c = CHARTS[id], [x, y, w, h] = c.crop; return `<svg viewBox="${x} ${y} ${w} ${h}"><image href="assets/${c.file}" width="${c.size[0]}" height="${c.size[1]}"/>${inner}</svg>`; };
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('clean');
+let cur = 'countries', screen = '', toastTimer;
+function toast(t) { $('#toast').textContent = t; $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').hidden = true, 5000); }
+/* Retângulo da barra ou célula na imagem original. */
+function box(id, r, c) {
+  const ch = CHARTS[id]; if (ch.box) return ch.box(r, c);
+  const w = work(id), [a0, a1] = ch.axis, total = ch.v[r][c], end = v => a0.p + (v - a0.v) / (a1.v - a0.v) * (a1.p - a0.p);
+  const base = ch.overlap && c === 0 ? end(ch.v[r][1]) : a0.p, e = end(total), [q, t] = ch.lane(r, c);
+  return ch.dir === 'h' ? [a0.p, q, e - a0.p, t] : [q, e, t, base - e];
+}
+
+/* ===================== Rotas ===================== */
+const ROUTES = [
+  ['pasta', 'Pasta', () => folder('first')], ['pasta-vazia', 'Pasta vazia', () => folder('empty')], ['pasta-erro', 'Caminho errado', () => folder('bad')],
+  ['recorte', 'Recorte', () => crop('overview')], ['recorte-desenhar', 'Desenhar recorte', () => crop('overview', true)],
+  ['lendo', 'Lendo', () => reading('drivers')], ['erro', 'Falha na leitura', () => failure('drivers')], ['nao-suportado', 'Sem suporte', () => unsupported('subareas')],
+  ['pergunta', 'Sobreposta ou empilhada', () => ask('growth')],
+  ['conferir', 'Conferir barras', () => check('countries', '', [7, 2])], ['conferir-eixo', 'Ajustar eixo', () => check('countries', 'axis')], ['conferir-matriz', 'Conferir matriz', () => check('benchmarks', '', [4, 7])],
+  ['manual', 'Manual: barras', () => check('drivers', 'manual')], ['manual-matriz', 'Manual: matriz', () => check('benchmarks', 'manual')],
+  ['barras', '3D barras', () => view('countries', { pick: [0, 2] })], ['matriz', '3D superfície', () => view('benchmarks', { shape: 'surface', pick: [1, 5], demo: true })], ['blocos', '3D blocos', () => view('benchmarks', { shape: 'blocks', pick: [4, 7] })],
+  ['desenhar', 'Desenhar', () => view('benchmarks', { shape: 'surface', demo: true, draw: true })], ['isolado', 'Isolar', () => view('benchmarks', { shape: 'blocks', solo: { a: 'r', i: 1 }, pick: [1, 5] })], ['original', 'Com original', () => view('countries', { pick: [7, 2], orig: true })],
+  ['exportar', 'Exportar', () => { view('benchmarks', { shape: 'surface', demo: true, off: [3, 6] }); openExport(); }],
+  ['visualizador', 'Visualizador do amigo', () => view('benchmarks', { shape: 'surface', demo: true, pick: [1, 5], viewer: true })],
+];
+ROUTES.forEach(([h, label]) => $('#proto').insertAdjacentHTML('beforeend', `<a href="#${h}">${label}</a>`));
+function show(name, id) {
+  screen = name; if (id) cur = id; V.viewer = false;
+  $$('.screen').forEach(s => s.hidden = s.id !== name);
+  $$('dialog[open]').forEach(d => d.close());
+  document.body.classList.remove('viewer', 'drawing'); $('#gl').hidden = !['sFolder', 's3d'].includes(name);
+  $('#strip').hidden = name === 'sFolder'; strip(); G?.stop();
+}
+function route() {
+  const h = location.hash.slice(1), r = ROUTES.find(x => x[0] === h); if (!r) return location.replace('#pasta');
+  $$('#proto a').forEach(a => a.getAttribute('href') === '#' + h ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  r[2]();
+}
+const go = h => location.hash.slice(1) === h ? route() : location.hash = h;
+
+/* ===================== Faixa de imagens ===================== */
+function strip() {
+  $('#strip .items').innerHTML = Object.entries(CHARTS).map(([id, c]) => { const [cls, ic, t] = STATUS[id], full = cls === 'doubt' ? `${t} para conferir` : t;
+    return `<button class="thumb" data-id="${id}" ${id === cur ? 'aria-current="true"' : ''} title="${c.file}: ${full}" aria-label="${c.file}, ${full}"><i style="background-image:url(assets/${c.file})"></i><span class="cap"><span>${c.file}</span><span class="state ${cls}">${icon(ic)}${cls === 'doubt' ? t : ''}</span></span></button>`; }).join('');
+}
+function openImage(id) {
+  if (id === 'subareas') return go('nao-suportado');
+  if (id === 'growth' && !work(id).answer) return go('pergunta');
+  STATUS[id][0] === '' ? crop(id) : view(id, {});
+}
+$('#strip .items').onclick = e => { const b = e.target.closest('.thumb'); if (b) openImage(b.dataset.id); };
+$('#changeFolder').onclick = () => go('pasta');
+$('#stripToggle').onclick = () => { const s = $('#strip'), closed = s.classList.toggle('closed'), b = $('#stripToggle'), t = closed ? 'Mostrar imagens' : 'Recolher imagens';
+  b.innerHTML = icon(closed ? 'chevron-up' : 'chevron-down'); b.setAttribute('aria-expanded', !closed); b.setAttribute('aria-label', t); b.title = t + ' (G)'; };
+
+/* ===================== Pasta ===================== */
+function folder(state) {
+  show('sFolder');
+  const T = { first: ['Veja seus gráficos de barras e matrizes em 3D', 'Escolha a pasta onde estão as imagens. O programa lê PNG e JPG do primeiro nível, sem entrar em subpastas.'],
+    empty: ['Esta pasta não tem PNG nem JPG', 'A pasta “relatorios” foi aberta, mas não há imagens no primeiro nível. Subpastas não são lidas. Escolha a pasta em que as imagens estão.'] };
+  const [h, p] = T[state] || T.first; $('#folderTitle').textContent = h; $('#folderText').textContent = p;
+  $('#chooseFolder').lastChild.textContent = state === 'empty' ? 'Escolher outra pasta' : 'Escolher pasta';
+  $('#path').value = state === 'bad' ? 'D:\\graficos\\2025' : state === 'empty' ? 'D:\\relatorios' : ''; badPath(state === 'bad');
+  G?.empty();
+}
+function badPath(on, t = 'Esta pasta não existe. Confira o caminho ou use “Escolher pasta”.') { $('#pathError').hidden = !on; $('#pathError span').textContent = t; $('#path').setAttribute('aria-invalid', on); if (on) $('#path').setAttribute('aria-describedby', 'pathError'); }
+$('#chooseFolder').onclick = () => go('recorte');
+$('#pathForm').onsubmit = e => { e.preventDefault(); const v = $('#path').value.trim(); if (!v) return badPath(true, 'Cole o caminho de uma pasta.'); badPath(true); };
+
+/* ===================== Recorte ===================== */
+let mine = null;
+function crop(id, draw = false) {
+  show('sCrop', id); const c = CHARTS[id], [W, H] = c.size, w = $('#cropWrap'), n = CROPS[id].length;
+  $('#cropFile').textContent = `${c.file}, ${n} ${n > 1 ? 'gráficos encontrados' : 'gráfico encontrado'}`;
+  w.style.setProperty('--ratio', W / H);
+  w.innerHTML = `<img src="assets/${c.file}" alt="Imagem ${c.file}" draggable="false">` + CROPS[id].map(([x, y, a, b, t, to], i) =>
+    `<button class="crop ${to ? '' : 'no'}" ${to ? `data-to="${to}"` : 'aria-disabled="true"'} style="left:${x / W * 100}%;top:${y / H * 100}%;width:${a / W * 100}%;height:${b / H * 100}%"><span>${icon(to ? (CHARTS[to].kind === 'matrix' ? 'grid-3x3' : 'chart-column') : 'ban')}${i + 1}. ${t}</span></button>`).join('');
+  mine = null; setCropDraw(draw); if (draw) { mine = [.004, .015, .314, .915]; paintMine(); }
+}
+function setCropDraw(on) {
+  $('#sCrop').classList.toggle('drawing-crop', on); $('#drawCrop').setAttribute('aria-pressed', on);
+  $('#cropHelp').textContent = on ? 'Arraste sobre a imagem para marcar um gráfico. Puxe os cantos para ajustar.' : 'Clique no gráfico que você quer abrir. Se o contorno estiver errado, desenhe o seu.';
+  if (!on) { mine = null; paintMine(); }
+}
+function paintMine() {
+  $('#myCrop')?.remove(); $('#openCrop').hidden = !mine; $('#cropWrap').classList.toggle('clipped', !!mine); if (!mine) return;
+  const d = document.createElement('div'); d.id = 'myCrop'; d.innerHTML = '<b></b><b></b><b></b><b></b>'; const [x, y, w, h] = mine;
+  d.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`; $('#cropWrap').append(d);
+}
+$('#drawCrop').onclick = () => setCropDraw($('#drawCrop').getAttribute('aria-pressed') !== 'true');
+$('#openCrop').onclick = () => go('lendo');
+$('#cropWrap').onclick = e => { const b = e.target.closest('.crop'); if (!b) return; if (b.dataset.to) reading(b.dataset.to, true); else toast('Este gráfico é de linhas. O programa lê barras e matrizes.'); };
+$('#cropWrap').onpointerdown = e => {
+  if ($('#drawCrop').getAttribute('aria-pressed') !== 'true') return; const R = $('#cropWrap').getBoundingClientRect(), k = v => Math.min(1, Math.max(0, v)), at = v => [k((v.clientX - R.left) / R.width), k((v.clientY - R.top) / R.height)];
+  let [ax, ay] = at(e); const handle = [...($('#myCrop')?.children || [])].indexOf(e.target); if (handle >= 0) { const [x, y, w, h] = mine; ax = handle % 2 ? x : x + w; ay = handle > 1 ? y : y + h; }
+  const mv = v => { const [bx, by] = at(v), w = Math.abs(bx - ax), h = Math.abs(by - ay); if (w > .02 && h > .02) { mine = [Math.min(ax, bx), Math.min(ay, by), w, h]; paintMine(); } };
+  addEventListener('pointermove', mv); addEventListener('pointerup', () => removeEventListener('pointermove', mv), { once: true });
+};
+
+/* ===================== Lendo, erro, sem suporte ===================== */
+let readTimer;
+function reading(id, auto) {
+  show('sMessage', id); clearInterval(readTimer); const c = CHARTS[id], boxes = c.v.flatMap((r, i) => r.map((_, j) => box(id, i, j)));
+  const steps = c.kind === 'matrix' ? ['Achar as células', 'Ler nomes e números', 'Comparar com a escala de cores'] : ['Achar as barras', 'Ler nomes e números', 'Medir pelo eixo'];
+  let n = auto ? 0 : Math.ceil(boxes.length * .6);
+  const paint = () => { const t = n / boxes.length, now = Math.min(2, Math.floor(t * 3));
+    $('#msgPic').innerHTML = cropSvg(id, boxes.slice(0, n).map(([x, y, w, h]) => `<rect class="found" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join(''));
+    $('#msgBody').innerHTML = `<h1>Lendo o gráfico</h1><p class="muted">${c.file}, recorte ${c.cropNo}</p><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(t * 100)}" aria-label="Leitura"><i style="width:${t * 100}%"></i></div>
+      <ol class="steps">${steps.map((s, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}">${icon(i < now ? 'check' : i === now ? 'scan-search' : 'circle-dashed')}${s}</li>`).join('')}</ol><div class="actions"><button class="btn" data-go="recorte">Cancelar</button></div>`; };
+  paint(); if (auto) readTimer = setInterval(() => { n = Math.min(boxes.length, n + Math.ceil(boxes.length / 14)); if (screen !== 'sMessage') return clearInterval(readTimer); paint(); if (n >= boxes.length) { clearInterval(readTimer); c.overlap ? ask(id) : check(id); } }, 110);
+}
+function failure(id) {
+  show('sMessage', id); clearInterval(readTimer); $('#msgPic').innerHTML = cropSvg(id);
+  $('#msgBody').innerHTML = `<h1>Não deu para ler este gráfico</h1><p class="muted">O programa não achou as marcas do eixo, então não sabe quanto vale cada barra.</p><p class="muted">Você pode marcar dois pontos do eixo e o topo de cada barra. Leva cerca de um clique por barra.</p>
+    <div class="actions"><button class="btn primary" data-go="manual">Marcar à mão</button><button class="btn" data-go="recorte-desenhar">Refazer recorte</button><button class="btn quiet" data-go="lendo">Ler de novo</button></div>`;
+}
+function unsupported(id) {
+  show('sMessage', id); clearInterval(readTimer); $('#msgPic').innerHTML = cropSvg(id);
+  $('#msgBody').innerHTML = `<h1>Este é um gráfico de linhas</h1><p class="muted">O programa lê barras e matrizes. Linhas, pizza, dispersão e imagens que já são 3D ficam de fora.</p><p class="muted">Se houver barras ou uma matriz nesta imagem, desenhe um recorte em volta.</p>
+    <div class="actions"><button class="btn primary" data-crop="subareas">Desenhar recorte</button><button class="btn" data-next>Próxima imagem</button></div>`;
+}
+$('#sMessage').onclick = e => { const b = e.target.closest('button'); if (!b) return; clearInterval(readTimer); if (b.dataset.go) go(b.dataset.go); else if (b.dataset.crop) crop(b.dataset.crop, true); else openImage('benchmarks'); if (b.dataset.crop) { mine = null; paintMine(); } };
+
+/* ===================== Sobreposta ou empilhada ===================== */
+function ask(id) {
+  show('sAsk', id); const c = CHARTS[id], r = 15, [a, b] = c.v[r], light = '#c9d6e0', dark = '#5c8aa6', k = 150 / a, y0 = 178;
+  const bar = (x, y, h, f, w = 46) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+  const over = `<svg viewBox="0 0 300 206" aria-hidden="true">${bar(64, y0 - a * k, a * k, light)}${bar(170, y0 - b * k, b * k, dark)}<path d="M30 ${y0}H270" stroke="#a3afbc"/><text x="87" y="${y0 - a * k - 8}" text-anchor="middle">${br(a)}</text><text x="193" y="${y0 - b * k - 8}" text-anchor="middle">${br(b)}</text><text class="t2" x="87" y="198" text-anchor="middle">broad</text><text class="t2" x="193" y="198" text-anchor="middle">focused</text></svg>`;
+  const stack = `<svg viewBox="0 0 300 206" aria-hidden="true">${bar(64, y0 - (a - b) * k, (a - b) * k, light)}${bar(170, y0 - b * k, b * k, dark)}<path d="M30 ${y0}H270" stroke="#a3afbc"/><text x="87" y="${y0 - (a - b) * k - 8}" text-anchor="middle">${br(a - b)}</text><text x="193" y="${y0 - b * k - 8}" text-anchor="middle">${br(b)}</text><text class="t2" x="87" y="198" text-anchor="middle">broad</text><text class="t2" x="193" y="198" text-anchor="middle">focused</text></svg>`;
+  $('#sAsk').innerHTML = `<div class="ask"><div class="pic"><svg viewBox="1055 90 215 590" role="img" aria-label="Barra de 2025 no original"><image href="assets/${c.file}" width="1350" height="720"/><rect x="1136" y="130" width="60" height="514" fill="none" stroke="#10141a" stroke-width="3"/></svg></div>
+    <div><h1>As cores da mesma barra se somam?</h1><p class="lead muted">Na imagem, barras sobrepostas e empilhadas ficam iguais. A resposta muda os valores da série “broad” e vale para o gráfico todo. Veja como fica 2025:</p>
+    <div class="options"><button class="option" data-a="over"><b>Não, estão sobrepostas</b><span class="muted">As duas começam no zero. A clara vai até o topo.</span>${over}</button><button class="option" data-a="stack"><b>Sim, estão empilhadas</b><span class="muted">A clara começa onde a escura termina. O total é&nbsp;${br(a)}.</span>${stack}</button></div>
+    <p class="muted small" style="margin-top:16px">Na dúvida, procure no texto do gráfico se uma série faz parte da outra. Dá para trocar depois, na conferência.</p></div></div>`;
+}
+function answer(id, a) { const w = work(id); w.answer = a; w.v = CHARTS[id].v.map(([x, y]) => [a === 'stack' ? x - y : x, y]); }
+$('#sAsk').onclick = e => { const b = e.target.closest('.option'); if (b) { answer(cur, b.dataset.a); check(cur); } };
+
+/* ===================== Conferência ===================== */
+const C = { mode: '', on: null, vb: null, marks: [], grid: null };
+const key = (r, c) => `${r}-${c}`;
+function check(id, mode = '', on = null) {
+  if (CHARTS[id].overlap && !work(id).answer) answer(id, 'over');
+  show('sCheck', id); const c = CHARTS[id]; Object.assign(C, { mode, on, vb: [...c.crop] });
+  if (mode === 'manual' && c.kind === 'matrix') C.grid = { x0: 310, y0: 140, x1: 1243, y1: 643, rows: 8, cols: 9 };
+  if (mode === 'manual' && c.kind === 'bars') C.marks = [[0,0],[0,1],[1,0],[1,1],[2,0]].map(([r, s]) => { const [x, y, w] = box(id, r, s); return { x: x + w / 2, y }; });
+  $('#checkTitle').textContent = c.title; $('#checkCrop').textContent = `${c.file}, recorte ${c.cropNo}`;
+  paintCheck();
+}
+const readAt = (axis, p) => axis[0].v + (p - axis[0].p) / (axis[1].p - axis[0].p) * (axis[1].v - axis[0].v);
+function reread() { // o eixo mudou: recalcula o que não foi editado à mão
+  const c = CHARTS[cur], w = work(cur); c.v.forEach((row, r) => { const got = row.map(v => readAt(w.axis, c.axis[0].p + (v - c.axis[0].v) / (c.axis[1].v - c.axis[0].v) * (c.axis[1].p - c.axis[0].p)));
+    row.forEach((_, s) => { if (!w.edited[key(r, s)]) w.v[r][s] = w.answer === 'stack' && s === 0 ? got[0] - got[1] : got[s]; }); });
+}
+function paintCheck() {
+  const c = CHARTS[cur], manual = C.mode === 'manual', wide = c.kind === 'matrix' && !manual;
+  $('#sCheck').classList.toggle('wide', wide); $('#sheet').classList.toggle('marking', manual && c.kind === 'bars');
+  const ax = $('#axisBtn'), no = c.kind === 'matrix' || c.noAxis; ax.disabled = no || manual; ax.setAttribute('aria-pressed', C.mode === 'axis');
+  ax.title = c.kind === 'matrix' ? 'Matriz não tem eixo de valor' : c.noAxis ? 'Este gráfico não tem eixo: os valores vêm dos números escritos' : 'Ajustar eixo (X)';
+  $('#manualBtn').setAttribute('aria-pressed', manual); $('#go3d').disabled = manual; $('#restore').disabled = manual;
+  manual ? manualPanel() : valuePanel(); paintSheet();
+}
+function valuePanel() {
+  const c = CHARTS[cur], w = work(cur), p = $('#panel');
+  const types = ['Barras agrupadas', 'Barras sobrepostas', 'Barras empilhadas', 'Barras simples', 'Matriz'], type = c.kind === 'matrix' ? 4 : c.overlap ? (w.answer === 'stack' ? 2 : 1) : c.cols.length === 1 ? 3 : 0;
+  p.innerHTML = `<div class="head"><label for="type">Tipo</label><select class="field" id="type">${types.map((t, i) => `<option ${i === type ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div id="doubtBar"></div>
+    <div class="table-scroll"><table aria-label="Valores"><colgroup><col style="width:${c.kind === 'matrix' ? 128 : c.cols.length > 2 ? 64 : 116}px"></colgroup><thead><tr><th></th>${w.cols.map((n, j) => `<th scope="col" title="${esc(n)}"><input class="name" data-col="${j}" value="${esc(n)}" aria-label="Nome da série ${j + 1}" ${c.colors ? `style="border-bottom:3px solid ${c.colors[j]}"` : ''}></th>`).join('')}</tr></thead>
+    <tbody>${w.rows.map((n, i) => `<tr><th scope="row"><input class="name" data-row="${i}" value="${esc(n)}" title="${esc(n)}" aria-label="Nome da categoria ${i + 1}"></th>${w.cols.map((m, j) => `<td><input class="cell" inputmode="decimal" data-k="${key(i, j)}" aria-label="${esc(n)}, ${esc(m)}${c.unit ? ', em ' + c.unit : ''}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="legend"><span><i style="border:1.5px dashed var(--doubt)"></i>Conferir</span><span style="color:var(--hand)">12,3 <span class="muted">Editado à mão</span></span>${c.unit ? `<span>Valores em ${c.unit}</span>` : ''}</div><div class="inspect" id="inspect" aria-live="polite"></div>`;
+  syncValues();
+}
+function syncValues(skip) {
+  const c = CHARTS[cur], w = work(cur), n = Object.keys(w.doubts).length, d = $('#doubtBar'); if (!d) return;
+  $$('.cell').forEach(i => { const [r, s] = i.dataset.k.split('-'), v = w.v[r][s]; i.className = 'cell' + (w.doubts[i.dataset.k] ? ' doubt' : '') + (w.edited[i.dataset.k] ? ' edited' : ''); if (i !== skip) i.value = v == null ? '' : br(v, c.dec); i.placeholder = 'vazio'; });
+  d.className = 'doubts' + (n ? '' : ' none'); d.innerHTML = n ? `${icon('triangle-alert')}<span>${n} ${n > 1 ? 'valores' : 'valor'} para conferir</span><button class="btn" id="nextDoubt" title="Próxima dúvida (N)">Ver ${n > 1 ? 'próximo' : 'valor'}</button>` : `${icon('check')}<span>Nada para conferir</span>`;
+  STATUS[cur] = n ? ['doubt', 'triangle-alert', String(n)] : ['done', 'check', 'Conferido']; strip(); inspect();
+}
+function inspect() {
+  const w = work(cur), c = CHARTS[cur], el = $('#inspect'); if (!el) return;
+  if (C.mode === 'axis') return el.innerHTML = `<p><b>Ajustar eixo</b></p><p class="muted">Arraste cada linha até um número do eixo e escreva esse número aqui. Os valores que você editou à mão não mudam.</p><div class="pair">${w.axis.map((a, i) => `<label>Linha ${i + 1}<input class="field" data-axisv="${i}" value="${br(a.v, c.dec > 1 ? 2 : 0)}"></label>`).join('')}</div>`;
+  if (!C.on) return el.innerHTML = '<p class="muted">Clique em uma barra ou em um valor para achar o par.</p>';
+  const [r, s] = C.on, k = key(r, s), dt = w.doubts[k];
+  el.innerHTML = `<p class="muted">${esc(w.rows[r])}, ${esc(w.cols[s])}</p><p><span class="val">${num(cur, w.v[r][s])}</span> <span class="muted">Origem: ${w.edited[k] ? 'editado à mão' : c.source}</span></p>${dt ? `<p class="why">${icon('triangle-alert')}<span>${dt}</span></p>` : ''}
+    <div class="actions">${dt ? `<button class="btn primary" id="confirm">${icon('check')}Confirmar</button>` : ''}<button class="btn quiet" id="erase">${icon('trash-2')}Apagar valor</button></div>`;
+}
+function select(r, s, focus) { C.on = [r, s]; inspect(); paintSheet(); if (focus) { const i = $(`.cell[data-k="${key(r, s)}"]`); i?.focus({ preventScroll: false }); i?.select(); } }
+function nextDoubt() { const ks = Object.keys(work(cur).doubts); if (!ks.length) return; const i = C.on ? ks.indexOf(key(...C.on)) : -1; select(...ks[(i + 1) % ks.length].split('-').map(Number), true); }
+function confirmValue() { delete work(cur).doubts[key(...C.on)]; syncValues(); paintSheet(); }
+$('#panel').addEventListener('focusin', e => { const k = e.target.dataset.k; if (k) { C.on = k.split('-').map(Number); inspect(); paintSheet(); } });
+$('#panel').addEventListener('input', e => { const w = work(cur), t = e.target;
+  if (t.dataset.k) { const [r, s] = t.dataset.k.split('-'), v = parseFloat(t.value.replace(/\./g, '').replace(',', '.')); if (!Number.isFinite(v)) return t.classList.add('bad'); w.v[r][s] = v; w.edited[t.dataset.k] = true; delete w.doubts[t.dataset.k]; syncValues(t); paintSheet(); }
+  if (t.dataset.row) w.rows[t.dataset.row] = t.value; if (t.dataset.col) w.cols[t.dataset.col] = t.value;
+  if (t.dataset.axisv) { const v = parseFloat(t.value.replace(',', '.')); if (Number.isFinite(v)) { w.axis[t.dataset.axisv].v = v; reread(); syncTable(); paintSheet(); } }
+  if (t.dataset.grid) { const v = Math.max(1, Math.min(50, parseInt(t.value) || 1)); C.grid[t.dataset.grid] = v; paintSheet(); } });
+function syncTable() { const c = CHARTS[cur], w = work(cur); $$('.cell').forEach(i => { const [r, s] = i.dataset.k.split('-'); i.value = br(w.v[r][s] ?? 0, c.dec); }); }
+$('#panel').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.k) { e.preventDefault(); if (work(cur).doubts[e.target.dataset.k]) confirmValue(); e.target.blur(); } });
+$('#panel').addEventListener('change', e => { if (e.target.id === 'type' && CHARTS[cur].overlap) { answer(cur, e.target.selectedIndex === 2 ? 'stack' : 'over'); paintCheck(); } });
+$('#panel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'nextDoubt') nextDoubt(); if (b.id === 'confirm') confirmValue();
+  if (b.id === 'erase') { const k = key(...C.on); work(cur).v[C.on[0]][C.on[1]] = null; delete work(cur).doubts[k]; work(cur).edited[k] = true; syncValues(); paintSheet(); }
+  if (b.id === 'undoMark') { C.marks.pop(); manualPanel(); paintSheet(); } if (b.id === 'finish') view(cur, {}); });
+$('#axisBtn').onclick = () => { C.mode = C.mode === 'axis' ? '' : 'axis'; C.on = null; paintCheck(); };
+$('#manualBtn').onclick = () => C.mode === 'manual' ? check(cur) : check(cur, 'manual');
+$('#restore').onclick = () => { const a = work(cur).answer; delete WORK[cur]; if (a) answer(cur, a); C.mode = ''; C.on = null; paintCheck(); toast('Leitura original restaurada.'); };
+$('#go3d').onclick = () => view(cur, {});
+$('#checkCrop').onclick = $('#crop3d').onclick = () => crop(cur);
+
+function manualPanel() {
+  const c = CHARTS[cur], w = work(cur), p = $('#panel');
+  if (c.kind === 'matrix') { p.innerHTML = `<div class="manual-steps"><section><h2>1. Enquadre a matriz</h2><p class="muted">Arraste os quatro cantos até a borda das células.</p></section>
+    <section><h2>2. Informe o tamanho</h2><p class="muted">As linhas laranja precisam cair entre as células.</p><div class="pair"><label>Linhas<input class="field" type="number" min="1" max="50" data-grid="rows" value="${C.grid.rows}"></label><label>Colunas<input class="field" type="number" min="1" max="50" data-grid="cols" value="${C.grid.cols}"></label></div></section>
+    <section><h2>3. Informe a escala de cores</h2><p class="muted">Use o menor e o maior número da escala ao lado da matriz.</p><div class="pair"><label>Mínimo<input class="field" value="0"></label><label>Máximo<input class="field" value="61"></label></div></section></div><div class="foot"><button class="btn primary" id="finish">Ler a matriz</button></div>`; return; }
+  const total = c.rows.length * c.cols.length, n = C.marks.length, done = n >= total;
+  p.innerHTML = `<div class="manual-steps"><section><h2>${icon('check')}1. Dois pontos do eixo</h2><p class="muted">Arraste as linhas até dois números do eixo.</p><div class="pair">${w.axis.map((a, i) => `<label>Linha ${i + 1}<input class="field" data-axisv="${i}" value="${br(a.v, 1)}"></label>`).join('')}</div></section>
+    <section><h2>${done ? icon('check') : ''}2. Topo de cada barra</h2><p class="muted">${done ? 'Todas as barras foram marcadas.' : `Agora clique no topo de: <b style="color:var(--text)">${esc(c.rows[Math.floor(n / c.cols.length)])}, ${esc(c.cols[n % c.cols.length])}</b>`}</p>
+    <ol class="marks" style="margin-top:8px">${C.marks.map((m, i) => `<li><span>${esc(c.rows[Math.floor(i / c.cols.length)])} <i class="swatch" style="background:${c.colors[i % c.cols.length]}"></i></span><span style="color:var(--hand)">${br(readAt(w.axis, m.y), c.dec)}</span></li>`).join('')}</ol></section></div>
+    <div class="loupe" id="loupe" aria-hidden="true"></div><div class="foot"><button class="btn quiet" id="undoMark" ${n ? '' : 'disabled'}>${icon('undo-2')}Desfazer</button><span class="muted" style="align-self:center">${n} de ${total}</span><button class="btn primary" id="finish" ${done ? '' : 'disabled'}>Concluir</button></div>`;
+  const [bx, by, bw] = box(cur, Math.floor(n / 2) % c.rows.length, n % 2); loupe(bx + bw / 2, by);
+}
+function loupe(x, y) { const l = $('#loupe'), c = CHARTS[cur], z = 5; if (!l) return; l.style.backgroundImage = `url(assets/${c.file})`; l.style.backgroundSize = `${c.size[0] * z}px ${c.size[1] * z}px`; l.style.backgroundPosition = `${l.clientWidth / 2 - x * z}px ${l.clientHeight / 2 - y * z}px`; }
+const svg = $('#svg'), at = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+function paintSheet() {
+  const c = CHARTS[cur], w = work(cur), [cx, cy, cw, ch] = c.crop; svg.setAttribute('viewBox', C.vb.join(' ')); svg.replaceChildren();
+  const R = svg.getBoundingClientRect(), u = 1 / Math.min(R.width / C.vb[2], R.height / C.vb[3]) || 1; // u = unidades da imagem por pixel de tela
+  const clip = S('clipPath', { id: 'clip' }, svg); S('rect', { x: cx, y: cy, width: cw, height: ch }, clip);
+  S('rect', { x: cx, y: cy, width: cw, height: ch, fill: '#fff' }, svg);
+  S('image', { href: `assets/${c.file}`, width: c.size[0], height: c.size[1], 'clip-path': 'url(#clip)' }, svg);
+  if (C.mode === 'manual') { c.kind === 'matrix' ? paintGrid(u) : (paintRulers(u), C.marks.forEach(m => { const g = S('g', { class: 'mark', transform: `translate(${m.x} ${m.y})` }, svg); S('path', { d: `M${-19 * u} 0H${19 * u}` }, g); S('circle', { r: 4 * u }, g); })); return; }
+  const taken = [], order = []; w.v.forEach((row, r) => row.forEach((v, s) => order.push([r, s, v])));
+  const rank = ([r, s]) => (C.on && C.on[0] === r && C.on[1] === s ? 0 : w.doubts[key(r, s)] ? 1 : 2); order.sort((a, b) => rank(a) - rank(b));
+  const tags = [];
+  for (const [r, s, v] of order) {
+    const k = key(r, s), on = rank([r, s]) === 0, cls = (w.doubts[k] ? ' doubt' : '') + (w.edited[k] ? ' edited' : '') + (on ? ' on' : ''), [x, y, bw, bh] = box(cur, r, s);
+    const pad = c.kind === 'bars' && Math.min(bw, bh) < 6 * u ? 3 * u : 0;
+    const b = S('rect', { class: 'box' + cls, x: x - (c.dir === 'v' ? 0 : 0), y: y - pad, width: bw, height: Math.max(bh, 0) + pad * 2, tabindex: -1 }, svg); b.onclick = () => select(r, s, true);
+    S('title', {}, b).textContent = `${w.rows[r]}, ${w.cols[s]}: ${num(cur, v)}`;
+    if ((c.kind === 'matrix' || c.printed) && !cls) continue; // o número já está impresso na imagem
+    const t = v == null ? 'vazio' : br(v, c.dec), tw = (t.length * 7.2 + 8) * u, th = 15 * u;
+    let tx = c.dir === 'h' ? x + bw + 4 * u : x + bw / 2 - tw / 2, ty = c.dir === 'h' ? y + bh / 2 - th / 2 : y - th - 2 * u - pad - (c.printed ? 30 : 0);
+    if (!on && taken.some(q => tx < q[0] + q[2] && q[0] < tx + tw && ty < q[1] + q[3] && q[1] < ty + th)) continue; // etiqueta que bateria em outra não aparece; o valor segue na tabela
+    taken.push([tx, ty, tw, th]); tags.push([t, tx, ty, tw, th, cls]);
+  }
+  tags.reverse().forEach(([t, tx, ty, tw, th, cls]) => { const g = S('g', { class: 'tag' + cls }, svg); S('rect', { x: tx, y: ty, width: tw, height: th, rx: 2 * u, 'stroke-width': u }, g); S('text', { x: tx + 4 * u, y: ty + 11.3 * u, 'font-size': 11 * u }, g).textContent = t; });
+  if (C.mode === 'axis') paintRulers(u);
+}
+function paintRulers(u) {
+  const c = CHARTS[cur], w = work(cur), [cx, cy, cw, ch] = c.crop, H = c.dir === 'h', far = H ? cy + ch : cx + cw;
+  w.axis.forEach((a, i) => {
+    const g = S('g', { class: 'ruler' + (H ? '' : ' v'), tabindex: 0, role: 'slider', 'aria-label': `Linha ${i + 1} do eixo, em ${br(a.v, c.dec > 1 ? 1 : 0)}${c.unit}`, 'aria-valuenow': Math.round(a.p) }, svg);
+    const L = cls => S('line', H ? { class: cls, x1: a.p, x2: a.p, y1: cy - 8 * u, y2: far - 44 * u } : { class: cls, y1: a.p, y2: a.p, x1: cx + 58 * u, x2: far + 8 * u }, g); L('grab'); L('');
+    const t = br(a.v, c.dec > 1 ? 1 : 0) + c.unit, tw = Math.max(40, t.length * 8 + 14) * u, x = H ? a.p : far + 8 * u + tw / 2, y = H ? cy - 16 * u : a.p;
+    S('rect', { x: x - tw / 2, y: y - 10 * u, width: tw, height: 20 * u, rx: 3 * u, 'stroke-width': u }, g); S('text', { x, y: y + 4 * u, 'font-size': 11 * u }, g).textContent = t;
+    const move = p => { a.p = p; if (C.mode === 'axis') { reread(); syncTable(); } else manualPanel(); paintSheet(); };
+    g.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); const mv = v => move(H ? at(v).x : at(v).y); addEventListener('pointermove', mv); addEventListener('pointerup', () => removeEventListener('pointermove', mv), { once: true }); };
+    g.onkeydown = e => { const d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); move(a.p + d * (e.shiftKey ? 5 : .5)); svg.querySelectorAll('.ruler')[i].focus(); } };
+  });
+}
+function paintGrid(u) {
+  const g = C.grid, W = g.x1 - g.x0, H = g.y1 - g.y0; for (let i = 0; i <= g.cols; i++) S('line', { class: 'gridline', x1: g.x0 + W * i / g.cols, x2: g.x0 + W * i / g.cols, y1: g.y0, y2: g.y1 }, svg);
+  for (let i = 0; i <= g.rows; i++) S('line', { class: 'gridline', y1: g.y0 + H * i / g.rows, y2: g.y0 + H * i / g.rows, x1: g.x0, x2: g.x1 }, svg);
+  for (const [a, b] of [['x0', 'y0'], ['x1', 'y0'], ['x0', 'y1'], ['x1', 'y1']]) { const h = S('rect', { class: 'corner', x: g[a] - 7 * u, y: g[b] - 7 * u, width: 14 * u, height: 14 * u }, svg);
+    h.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); const mv = v => { const p = at(v); g[a] = p.x; g[b] = p.y; paintSheet(); }; addEventListener('pointermove', mv); addEventListener('pointerup', () => removeEventListener('pointermove', mv), { once: true }); }; }
+}
+svg.addEventListener('pointermove', e => { if (C.mode === 'manual') { const p = at(e); loupe(p.x, p.y); } });
+svg.addEventListener('click', e => { const c = CHARTS[cur]; if (C.mode !== 'manual' || c.kind !== 'bars' || C.marks.length >= c.rows.length * c.cols.length) return; const p = at(e); C.marks.push({ x: p.x, y: p.y }); manualPanel(); paintSheet(); });
+function zoomBy(f, p) { const [x, y, w, h] = C.vb, c = CHARTS[cur].crop; if (!f) C.vb = [...c]; else { const nw = Math.min(c[2], Math.max(c[2] / 8, w * f)), k = nw / w, q = p || { x: x + w / 2, y: y + h / 2 }; C.vb = [q.x - (q.x - x) * k, q.y - (q.y - y) * k, nw, h * k]; if (nw === c[2]) C.vb = [...c]; } paintSheet(); }
+$$('[data-zoom]').forEach(b => b.onclick = () => zoomBy(+b.dataset.zoom));
+svg.addEventListener('wheel', e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.15 : .87, at(e)); }, { passive: false });
+svg.addEventListener('pointerdown', e => { if (C.mode === 'manual' || e.target.classList.contains('box') || C.vb[2] >= CHARTS[cur].crop[2]) return; let last = [e.clientX, e.clientY]; const k = C.vb[2] / svg.clientWidth, mv = v => { C.vb[0] -= (v.clientX - last[0]) * k; C.vb[1] -= (v.clientY - last[1]) * k; last = [v.clientX, v.clientY]; paintSheet(); }; addEventListener('pointermove', mv); addEventListener('pointerup', () => removeEventListener('pointermove', mv), { once: true }); });
+addEventListener('resize', () => screen === 'sCheck' && paintSheet());
+
+/* ===================== 3D: interface ===================== */
+const V = { axis: 'r', draw: false, orig: false, viewer: false };
+const seen = (w, a, i) => w.solo ? (w.solo.a === a ? w.solo.i === i : true) : !(a === 'r' ? w.offR : w.offC).has(i);
+const shown = (w, r, c) => seen(w, 'r', r) && seen(w, 'c', c) && !w.offB.has(key(r, c)) && w.v[r][c] != null;
+function view(id, o) {
+  if (CHARTS[id].overlap && !work(id).answer) answer(id, 'over');
+  show('s3d', id); const c = CHARTS[id], w = work(id);
+  if ('solo' in o || o.demo || o.off || o.pick) { w.solo = o.solo || null; w.offR = new Set(o.off || []); w.offC.clear(); w.offB.clear(); }
+  if (o.shape) w.shape = o.shape; w.pick = o.pick || null; V.axis = 'r'; V.draw = !!o.draw; V.orig = !!o.orig; V.viewer = !!o.viewer;
+  document.body.classList.toggle('viewer', V.viewer); $$('.app-only').forEach(e => e.hidden = V.viewer); $('#viewerHint').hidden = !V.viewer; $('#crop3d').hidden = V.viewer;
+  $('#viewerSub').textContent = V.viewer ? 'Feito com chart-to-3d' : ''; $('#t3d').textContent = c.title; $('#t3d').title = c.title; $('#crop3d').textContent = `${c.file}, recorte ${c.cropNo}`;
+  $('#shapeSeg').hidden = c.kind !== 'matrix';
+  $('.scale .ticks').innerHTML = ticks(c).map(t => `<span style="bottom:${t / c.max * 100}%">${br(t, c.step < 1 ? 1 : 0)}${c.unit}</span>`).join('');
+  if (!G) { $('#list').innerHTML = ''; return; }
+  G.load(id); if (o.demo && !w.ink.length) G.demo(); refresh(); G.fit(true); G.rise();
+}
+const ticks = c => { const t = []; for (let v = 0; v <= c.max * 1.0001; v += c.step) t.push(v); return t; };
+function refresh() {
+  const c = CHARTS[cur], w = work(cur), m = c.kind === 'matrix';
+  $$('[data-axis]').forEach(b => { const r = b.dataset.axis === 'r'; b.textContent = (m ? (r ? 'Linhas' : 'Colunas') : (r ? 'Categorias' : 'Séries')) + ' ' + (r ? c.rows : c.cols).length; b.setAttribute('aria-pressed', V.axis === b.dataset.axis); });
+  $$('[data-shape]').forEach(b => b.setAttribute('aria-pressed', w.shape === b.dataset.shape));
+  $('#modeTurn').setAttribute('aria-pressed', !V.draw); $('#modeDraw').setAttribute('aria-pressed', V.draw); $('#drawbar').hidden = !V.draw; document.body.classList.toggle('drawing', V.draw);
+  $('#origBtn').setAttribute('aria-pressed', V.orig); $('#orig').hidden = !V.orig;
+  const names = V.axis === 'r' ? w.rows : w.cols, vis = names.filter((_, i) => seen(w, V.axis, i)).length, hiddenBars = w.offB.size;
+  $('#count').textContent = `Mostrando ${vis} de ${names.length}` + (hiddenBars ? `, ${hiddenBars} ${hiddenBars > 1 ? 'valores ocultos' : 'valor oculto'}` : '');
+  $('#all').disabled = !w.solo && !w.offR.size && !w.offC.size && !hiddenBars;
+  $('#list').innerHTML = names.map((n, i) => { const on = seen(w, V.axis, i), solo = w.solo?.a === V.axis && w.solo.i === i, dt = Object.keys(w.doubts).some(k => +k.split('-')[V.axis === 'r' ? 0 : 1] === i);
+    return `<li class="row ${on ? '' : 'off'} ${solo ? 'solo' : ''}"><button class="label" data-i="${i}" title="${esc(n)}" aria-pressed="${solo}" aria-label="Isolar ${esc(n)}">${esc(n)}</button>${dt ? icon('triangle-alert').replace('class="icon"', 'class="icon warn"') : ''}<button class="eye" data-eye="${i}" aria-label="${on ? 'Ocultar' : 'Mostrar'} ${esc(n)}" title="${on ? 'Ocultar' : 'Mostrar'}">${icon(on ? 'eye' : 'eye-off')}</button></li>`; }).join('');
+  G?.build(); pickCard();
+}
+function pickCard() {
+  const c = CHARTS[cur], w = work(cur), p = w.pick, ok = p && shown(w, ...p), el = $('#pick'), notch = $('.scale .notch'); el.hidden = notch.hidden = !ok;
+  if (ok) { const [r, s] = p, k = key(r, s), v = w.v[r][s], blocks = c.kind === 'bars' || w.shape === 'blocks';
+    el.innerHTML = `<div class="who muted"><span>${esc(w.rows[r])}, ${esc(w.cols[s])}</span><button aria-label="Desmarcar" title="Desmarcar (Esc)">${icon('x')}</button></div><p class="val">${num(cur, v)}</p><p class="muted small">Origem: ${w.edited[k] ? 'editado à mão' : c.source}</p>${w.doubts[k] ? `<p class="why">${icon('triangle-alert')}<span>${w.doubts[k]}</span></p>` : ''}${blocks ? `<button class="btn" id="hideOne">${icon('eye-off')}${c.kind === 'bars' ? 'Ocultar esta barra' : 'Ocultar este bloco'}</button>` : ''}`;
+    notch.style.bottom = v / c.max * 100 + '%'; }
+  if (V.orig) { const b = ok && box(cur, ...p); $('#orig').innerHTML = cropSvg(cur, b ? `<rect x="${b[0] - 3}" y="${b[1] - 3}" width="${b[2] + 6}" height="${b[3] + 6}" fill="none" stroke="#000" stroke-width="5"/>` : ''); }
+  G?.caliper(ok ? p : null);
+}
+const act = {
+  step(d) { const w = work(cur), n = (V.axis === 'r' ? w.rows : w.cols).length, i = w.solo?.a === V.axis ? (w.solo.i + d + n) % n : d > 0 ? 0 : n - 1; w.solo = { a: V.axis, i }; refresh(); },
+  all() { const w = work(cur); w.solo = null; w.offR.clear(); w.offC.clear(); w.offB.clear(); refresh(); },
+  shape(s) { const w = work(cur); if (CHARTS[cur].kind !== 'matrix') return; w.shape = s || (w.shape === 'surface' ? 'blocks' : 'surface'); refresh(); },
+  draw(on = !V.draw) { if (V.viewer) return; V.draw = on; refresh(); },
+  orig() { V.orig = !V.orig; refresh(); G?.fit(); },
+  hide() { const w = work(cur); if (!w.pick || (CHARTS[cur].kind === 'matrix' && w.shape === 'surface')) return; w.offB.add(key(...w.pick)); refresh(); },
+  undo() { work(cur).ink.pop(); G?.ink(); },
+};
+$('#list').onclick = e => { const w = work(cur), b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.i) { const i = +b.dataset.i; w.solo = w.solo?.a === V.axis && w.solo.i === i ? null : { a: V.axis, i }; }
+  else { const i = +b.dataset.eye, off = V.axis === 'r' ? w.offR : w.offC; if (w.solo?.a === V.axis) { (V.axis === 'r' ? w.rows : w.cols).forEach((_, j) => j === w.solo.i ? off.delete(j) : off.add(j)); w.solo = null; } off.has(i) ? off.delete(i) : off.add(i); }
+  const q = b.dataset.i ? `[data-i="${b.dataset.i}"]` : `[data-eye="${b.dataset.eye}"]`; refresh(); $('#list ' + q)?.focus(); };
+$$('[data-axis]').forEach(b => b.onclick = () => { V.axis = b.dataset.axis; refresh(); }); $$('[data-shape]').forEach(b => b.onclick = () => act.shape(b.dataset.shape));
+$('#prev').onclick = () => act.step(-1); $('#next').onclick = () => act.step(1); $('#all').onclick = act.all; $('#modeTurn').onclick = () => act.draw(false); $('#modeDraw').onclick = () => act.draw(true);
+$('#origBtn').onclick = act.orig; $('#center').onclick = () => G?.fit(); $('#toCheck').onclick = () => check(cur); $('#undo').onclick = act.undo; $('#clear').onclick = () => { work(cur).ink = []; G?.ink(); };
+$('#pick').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'hideOne') act.hide(); else { work(cur).pick = null; pickCard(); } };
+$('#keysBtn').onclick = () => $('#keysDlg').showModal(); $('#exportBtn').onclick = () => openExport();
+
+/* ===================== Exportar ===================== */
+function openExport() {
+  const w = work(cur), hid = w.rows.filter((_, i) => !seen(w, 'r', i)).length, cols = w.cols.filter((_, i) => !seen(w, 'c', i)).length, n = hid + cols + w.offB.size, d = Object.keys(w.doubts).length;
+  $('#hiddenNotice').hidden = !n; $('#doubtNotice').hidden = !d; $('#hiddenNotice').dataset.n = n;
+  $('#doubtNotice span').textContent = `${d} ${d > 1 ? 'valores ainda não foram conferidos e vão marcados' : 'valor ainda não foi conferido e vai marcado'} no arquivo.`;
+  $('#exportDlg').showModal(); fmt();
+}
+function fmt() { const html = $('[name=fmt]:checked').value === 'html', n = +$('#hiddenNotice').dataset.n; $('#incOrig').hidden = !html; $('#download span').textContent = html ? 'Baixar HTML' : 'Baixar PNG'; $('#fname').value = CHARTS[cur].file.replace('.png', '') + (html ? '-3d.html' : '-3d.png');
+  $('#hiddenNotice span').textContent = html ? `${n} ${n > 1 ? 'itens estão ocultos, mas vão' : 'item está oculto, mas vai'} no arquivo. Quem abrir pode mostrar tudo em “Todas”.` : `${n} ${n > 1 ? 'itens ocultos não aparecem' : 'item oculto não aparece'} na imagem.`; }
+$$('[name=fmt]').forEach(r => r.onchange = fmt);
+$('#exportDlg').addEventListener('close', () => { if ($('#exportDlg').returnValue !== 'ok') return; $('#exportDlg').returnValue = ''; if ($('[name=fmt]:checked').value === 'png') { G?.png($('#fname').value); toast(`${$('#fname').value} baixado.`); } else toast('O protótipo não gera o HTML. Veja a tela “Visualizador do amigo”.'); });
+
+/* ===================== Teclado ===================== */
+addEventListener('keydown', e => {
+  if (e.target.matches('input, select, textarea') || $('dialog[open]')) return; const k = e.key.toLowerCase();
+  if (e.key === '?') return $('#keysDlg').showModal(); if (k === 'g' && screen !== 'sFolder' && !V.viewer) return $('#stripToggle').click();
+  if ((e.key === 'PageDown' || e.key === 'PageUp') && !document.body.classList.contains('viewer')) { const ids = Object.keys(CHARTS); e.preventDefault(); return openImage(ids[(ids.indexOf(cur) + (e.key === 'PageDown' ? 1 : -1) + ids.length) % ids.length]); }
+  if (screen === 'sCheck') { if (k === 'n') { e.preventDefault(); nextDoubt(); } if (k === 'x' && !$('#axisBtn').disabled) $('#axisBtn').click(); if (k === 'm') $('#manualBtn').click(); return; }
+  if (screen !== 's3d') return;
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return act.undo(); } if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (k === ' ' && V.draw && !e.target.closest('button')) { e.preventDefault(); return G?.hold(true); }
+  const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (arrows) { e.preventDefault(); return e.shiftKey ? G?.turn(...arrows) : movePick(...arrows); }
+  ({ j: () => act.step(-1), k: () => act.step(1), t: act.all, v: () => act.shape(), d: () => act.draw(), o: act.orig, c: () => G?.fit(), h: act.hide, e: () => !V.viewer && openExport(), '+': () => G?.dolly(.88), '=': () => G?.dolly(.88), '-': () => G?.dolly(1.14), escape: () => { if (V.draw) act.draw(false); else { work(cur).pick = null; pickCard(); } } })[k]?.();
+});
+addEventListener('keyup', e => e.key === ' ' && G?.hold(false));
+function movePick(dx, dz) { const w = work(cur), m = CHARTS[cur].kind === 'matrix', R = w.rows.length, K = w.cols.length; let [r, c] = w.pick || [0, 0]; if (w.pick || !shown(w, r, c)) for (let n = 0; n < Math.max(R, K); n++) { if (m) { c = (c + dx + K) % K; r = (r + dz + R) % R; } else { r = (r + dx + R) % R; c = (c + dz + K) % K; } if (shown(w, r, c)) break; } if (shown(w, r, c)) { w.pick = [r, c]; pickCard(); } }
+
+/* ===================== 3D: cena ===================== */
+let G = null;
+async function scene3d() {
+  const THREE = await import('three'); const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  await Promise.all([document.fonts.load('400 12px B612'), document.fonts.load('700 12px B612')]);
+  const host = $('#gl'), renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); host.append(renderer.domElement);
+  const el = renderer.domElement; el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'Gráfico em 3D. Use as setas para percorrer os valores.');
+  const FOV = 30, sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, .1, 500), orbit = new OrbitControls(cam, el); orbit.enableDamping = !still; orbit.maxPolarAngle = Math.PI / 2 - .03; orbit.minDistance = 4; orbit.maxDistance = 120;
+  const vec = (x, y, z) => new THREE.Vector3(x, y, z), HAND = cssVar('--hand'), DOUBT = cssVar('--doubt'), ACCENT = cssVar('--accent');
+  /* Escala de cores: 17 paradas do tokens.css, interpoladas em sRGB. */
+  const RAMP = Array.from({ length: 17 }, (_, i) => cssVar('--ramp-' + String(i).padStart(2, '0'))).map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)), tmp = new THREE.Color();
+  const ramp = (t, shade = 1) => { t = Math.min(1, Math.max(0, t)) * 16; const i = Math.min(15, Math.floor(t)), f = t - i; return tmp.setRGB(...RAMP[i].map((a, k) => (a + (RAMP[i + 1][k] - a) * f) * shade), THREE.SRGBColorSpace); };
+  let side = -1, id = null, c, w, X = [], Z = [], W = 11, D = 8, H = 5, SX = 1.25, SZ = 1.05, frame, body, marks, inkG, cal, walls = [], labels = [], targets = [], rising = 0, tween = null, held = false;
+  const m = () => c.kind === 'matrix', px = i => (i - (X.length - 1) / 2) * SX, pz = i => (i - (Z.length - 1) / 2) * SZ, hy = v => v / c.max * H, val = (r, s) => w.v[r][s];
+  const pos = (r, s) => m() ? [px(s), pz(r)] : [px(r), pz(s)];
+  const swap = (old, neu) => { if (old) { sc.remove(old); old.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); } if (neu) sc.add(neu); return neu; };
+  const seg = (pts, color, opacity) => new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+  /* Texto e marcas têm tamanho fixo em pixels: não crescem ao aproximar. */
+  const sprite = (cv, dpr) => { const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false })); s.userData.px = [cv.width / dpr, cv.height / dpr]; s.renderOrder = 10; size(s); return s; };
+  const size = s => { const k = 2 * Math.tan(FOV / 2 * Math.PI / 180) / (host.clientHeight || 700); s.scale.set(s.userData.px[0] * k, s.userData.px[1] * k, 1); };
+  function text(t, { color = '#fff', bg, bold } = {}) { const dpr = 3, fs = 11, cv = document.createElement('canvas'), g = cv.getContext('2d'), font = `${bold ? 700 : 400} ${fs * dpr}px B612`; g.font = font; const pad = bg ? 5 : 3; cv.width = Math.ceil(g.measureText(t).width) + pad * 2 * dpr; cv.height = 17 * dpr; g.font = font; g.textBaseline = 'middle'; if (bg) { g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height); } else { g.strokeStyle = '#000'; g.lineWidth = 3 * dpr; g.lineJoin = 'round'; g.strokeText(t, pad * dpr, cv.height / 2 + dpr); } g.fillStyle = color; g.fillText(t, pad * dpr, cv.height / 2 + dpr); return sprite(cv, dpr); }
+  function glyph(draw, s = 18) { const cv = document.createElement('canvas'); cv.width = cv.height = s * 3; const g = cv.getContext('2d'); g.scale(3, 3); draw(g, s); return sprite(cv, 3); }
+  const short = t => t.length > 13 ? t.slice(0, 12).trimEnd() + '…' : t;
+
+  function axes(empty) {
+    const x1 = W / 2, z1 = D / 2, g = new THREE.Group(); walls = []; labels = []; const tk = empty ? [0, 1, 2, 3, 4, 5].map(i => i / 5 * H) : ticks(c).map(hy), nx = empty ? 9 : X.length, nz = empty ? 8 : Z.length, ix = i => (i - (nx - 1) / 2) * SX, iz = i => (i - (nz - 1) / 2) * SZ;
+    const fl = [vec(-x1,0,-z1),vec(x1,0,-z1),vec(x1,0,-z1),vec(x1,0,z1),vec(x1,0,z1),vec(-x1,0,z1),vec(-x1,0,z1),vec(-x1,0,-z1)]; for (let i = 0; i < nx; i++) fl.push(vec(ix(i), 0, -z1), vec(ix(i), 0, z1)); for (let i = 0; i < nz; i++) fl.push(vec(-x1, 0, iz(i)), vec(x1, 0, iz(i)));
+    g.add(seg(fl, '#fff', +cssVar('--grid-floor')));
+    for (const s of [-1, 1]) { const a = [], b = []; tk.forEach(y => { a.push(vec(-x1, y, s * z1), vec(x1, y, s * z1)); b.push(vec(s * x1, y, -z1), vec(s * x1, y, z1)); }); a.push(vec(-x1, 0, s * z1), vec(-x1, H, s * z1), vec(x1, 0, s * z1), vec(x1, H, s * z1)); b.push(vec(s * x1, 0, -z1), vec(s * x1, H, -z1), vec(s * x1, 0, z1), vec(s * x1, H, z1));
+      const o = +cssVar('--grid-wall'), wa = seg(a, '#fff', o), wb = seg(b, '#fff', o); walls.push({ o: wa, a: 'z', s }, { o: wb, a: 'x', s }); g.add(wa, wb); }
+    if (!empty) { const put = (o, f, i) => { labels.push({ o, f, i }); g.add(o); };
+      X.forEach((t, i) => put(text(short(t)), (o, sx, sz) => { o.center.set(.5, 1); o.position.set(px(i), -.08, sz * (z1 + .28)); }, ['x', i]));
+      Z.forEach((t, i) => put(text(short(t)), (o, sx, sz) => { o.center.set(sx * sz > 0 ? 0 : 1, .7); o.position.set(sx * (x1 + .22), 0, pz(i)); }, ['z', i]));
+      ticks(c).forEach(t => { const o = text(br(t, c.step < 1 ? 1 : 0) + c.unit, { color: '#a3afbc' }); o.userData.tick = hy(t); put(o, (o, sx, sz) => { o.center.set(sx * sz > 0 ? 0 : 1, .5); o.position.set(sx * (x1 + .12), hy(t), -sz * z1); }); }); }
+    frame = swap(frame, g);
+  }
+  function addBar(g, r, s) {
+    const v = val(r, s), h = Math.max(hy(v), .025), wx = m() ? .82 : .84, wz = m() ? .7 : SZ * .64, geo = new THREE.BoxGeometry(wx, h, wz, 1, 18, 1).translate(0, h / 2, 0), p = geo.attributes.position, n = geo.attributes.normal, col = new Float32Array(p.count * 3);
+    // Topo com a cor exata do valor; laterais com sombra fixa, que não muda ao girar.
+    for (let i = 0; i < p.count; i++) ramp(p.getY(i) / H, n.getY(i) > .5 ? 1 : Math.abs(n.getZ(i)) > .5 ? .84 : .66).toArray(col, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })), [x, z] = pos(r, s); mesh.position.set(x, 0, z); mesh.userData = { r, s }; const dt = w.doubts[key(r, s)];
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(wx, h, wz).translate(0, h / 2, 0)), new THREE.LineBasicMaterial({ color: dt ? DOUBT : '#000', transparent: true, opacity: dt ? 1 : .55 }))); g.add(mesh); targets.push(mesh);
+  }
+  /* Superfície: cada quadrado liga quatro células visíveis e vizinhas. Oculta ou vazia vira buraco. */
+  const surfY = (x, z) => { const u = Math.max(0, Math.min(X.length - 1.0001, x / SX + (X.length - 1) / 2)), q = Math.max(0, Math.min(Z.length - 1.0001, z / SZ + (Z.length - 1) / 2)), i = Math.floor(u), j = Math.floor(q), a = u - i, b = q - j, f = (r, s) => hy(val(r, s) ?? 0); return (f(j, i) * (1 - a) + f(j, i + 1) * a) * (1 - b) + (f(j + 1, i) * (1 - a) + f(j + 1, i + 1) * a) * b; };
+  function sheet(g) {
+    const N = 10, P = [], I = [], K = [], net = [], dots = [], ok = (r, s) => r >= 0 && s >= 0 && r < Z.length && s < X.length && shown(w, r, s);
+    const patch = (x0, x1, z0, z1, f) => { const b0 = P.length / 3; for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) { const y = f(a / N, b / N); P.push(x0 + (x1 - x0) * a / N, y, z0 + (z1 - z0) * b / N); ramp(y / H).toArray(K, K.length); } for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) { const q = b0 + b * (N + 1) + a; I.push(q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2); } };
+    const lift = .014, line = (r0, s0, r1, s1) => { const a = vec(px(s0), hy(val(r0, s0)) + lift, pz(r0)), b = vec(px(s1), hy(val(r1, s1)) + lift, pz(r1)); net.push(a, b); };
+    for (let r = 0; r < Z.length; r++) for (let s = 0; s < X.length; s++) { if (!ok(r, s)) continue; const y = hy(val(r, s)); dots.push(px(s), y + lift, pz(r)); const e = ok(r, s + 1), d = ok(r + 1, s); if (e) line(r, s, r, s + 1); if (d) line(r, s, r + 1, s);
+      const B = e && hy(val(r, s + 1)), C1 = d && hy(val(r + 1, s)), quad = (i, j) => ok(i, j) && ok(i, j + 1) && ok(i + 1, j) && ok(i + 1, j + 1);
+      if (quad(r, s)) { const E = hy(val(r + 1, s + 1)); patch(px(s), px(s + 1), pz(r), pz(r + 1), (a, b) => (y * (1 - a) + B * a) * (1 - b) + (C1 * (1 - a) + E * a) * b); }
+      // Ligação sem superfície dos lados vira fita estreita; ponto sem vizinha vira um quadradinho.
+      if (e && !quad(r, s) && !quad(r - 1, s)) patch(px(s), px(s + 1), pz(r) - .3, pz(r) + .3, a => y * (1 - a) + B * a);
+      if (d && !quad(r, s) && !quad(r, s - 1)) patch(px(s) - .3, px(s) + .3, pz(r), pz(r + 1), (a, b) => y * (1 - b) + C1 * b);
+      if (!e && !d && !ok(r, s - 1) && !ok(r - 1, s)) patch(px(s) - .3, px(s) + .3, pz(r) - .3, pz(r) + .3, () => y); }
+    if (P.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); geo.setIndex(I); geo.computeVertexNormals(); const me = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); me.userData.sheet = true; g.add(me); targets.push(me); }
+    g.add(seg(net, '#000', .5)); const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dots, 3)); g.add(new THREE.Points(dg, new THREE.PointsMaterial({ color: '#000', size: 5 * renderer.getPixelRatio(), sizeAttenuation: false })));
+    const dg2 = dg.clone(); const top = new THREE.Points(dg2, new THREE.PointsMaterial({ color: '#fff', size: 3 * renderer.getPixelRatio(), sizeAttenuation: false, polygonOffset: true })); top.renderOrder = 1; top.material.depthFunc = THREE.LessEqualDepth; g.add(top);
+  }
+  function build() {
+    if (!c) return; const g = new THREE.Group(), k = new THREE.Group(); targets = [];
+    if (m() && w.shape === 'surface') sheet(g); else w.v.forEach((row, r) => row.forEach((_, s) => shown(w, r, s) && addBar(g, r, s)));
+    Object.keys(w.doubts).forEach(t => { const [r, s] = t.split('-').map(Number); if (!shown(w, r, s)) return; const d = glyph((q, n) => { q.beginPath(); q.moveTo(n / 2, 2); q.lineTo(n - 1, n - 2); q.lineTo(1, n - 2); q.closePath(); q.fillStyle = DOUBT; q.strokeStyle = '#000'; q.lineWidth = 2; q.lineJoin = 'round'; q.stroke(); q.fill(); q.fillStyle = '#000'; q.fillRect(n / 2 - .9, 7, 1.8, 5); q.fillRect(n / 2 - .9, 13, 1.8, 1.8); }, 18), [x, z] = pos(r, s); d.center.set(.5, -.6); d.position.set(x, hy(val(r, s)), z); k.add(d); });
+    body = swap(body, g); marks = swap(marks, k); ink();
+  }
+  /* Régua: liga o valor escolhido às duas paredes e escreve o número no eixo. */
+  function caliper(p) {
+    if (!p || !c) { cal = swap(cal, null); cal = null; return; } const g = new THREE.Group(), v = val(...p), y = hy(v), [x, z] = pos(...p); g.userData = { x, y, z, lines: [] };
+    const tag = text(num(id, v), { color: '#06121a', bg: ACCENT, bold: true }); tag.renderOrder = 12; g.userData.tag = tag; g.add(tag);
+    const ring = glyph((q, n) => { for (const [col, lw] of [['#000', 5], ['#fff', 2]]) { q.beginPath(); q.arc(n / 2, n / 2, 6, 0, 7); q.strokeStyle = col; q.lineWidth = lw; q.stroke(); } }, 18); ring.position.set(x, y, z); ring.renderOrder = 11; g.add(ring);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const X1 = -sx * W / 2, Z1 = -sz * D / 2, l = seg([vec(X1, y, -D / 2), vec(X1, y, D / 2), vec(-W / 2, y, Z1), vec(W / 2, y, Z1), vec(x, y, z), vec(X1, y, z), vec(x, y, z), vec(x, y, Z1)], ACCENT, 1); g.userData.lines.push({ l, sx, sz }); g.add(l); }
+    cal = swap(cal, g);
+  }
+  function tube(pts, g) { if (pts.length < 2) return; const cv = new THREE.CatmullRomCurve3(pts), n = Math.min(800, pts.length * 5), R = +cssVar('--ink-core-radius') * 1.0, R2 = +cssVar('--ink-casing-radius'); g.add(new THREE.Mesh(new THREE.TubeGeometry(cv, n, R2, 8), new THREE.MeshBasicMaterial({ color: '#000', side: THREE.BackSide })), new THREE.Mesh(new THREE.TubeGeometry(cv, n, R, 8), new THREE.MeshBasicMaterial({ color: HAND }))); for (const p of [pts[0], pts.at(-1)]) { const s = new THREE.Mesh(new THREE.SphereGeometry(R, 10, 8), new THREE.MeshBasicMaterial({ color: HAND })); s.position.copy(p); g.add(s); } }
+  function ink() { if (!c) return; const g = new THREE.Group(), kind = m() ? w.shape : 'bars', mineInk = w.ink.filter(s => s.kind === kind); mineInk.forEach(s => { if (s.parts.every(t => shown(w, ...t))) s.runs.forEach(r => tube(r, g)); }); inkG = swap(inkG, g); $('#undo').disabled = $('#clear').disabled = !mineInk.length; }
+
+  function box8() { const o = [], a = W / 2 + .5, b = D / 2 + .5; for (const x of [-a, a]) for (const y of [-.35, H + .1]) for (const z of [-b, b]) o.push(vec(x, y, z)); return o; }
+  function area() { const V0 = { l: 0, r: 0, t: 0, b: 0 }; if (screen === 'sFolder') return { ...V0, l: Math.min(660, host.clientWidth * .5), r: 24, t: 24, b: 24 }; return { l: 232 + (side < 0 ? 74 : 34), r: V.orig ? 380 + (side < 0 ? 52 : 110) : 236 + (side < 0 ? 0 : 16), t: V.draw ? 104 : 72, b: 26 }; }
+  function fit(now) {
+    const VW = host.clientWidth, VH = host.clientHeight; if (!VW || !VH) return; const A = area(), aw = Math.max(200, VW - A.l - A.r), ah = Math.max(160, VH - A.t - A.b);
+    const dir = (c && !m() ? vec(side * .42, .5, .92) : vec(side * .56, .62, .82)).normalize(), target = vec(0, H * .4, 0), probe = new THREE.PerspectiveCamera(FOV, VW / VH, .1, 500), pts = box8();
+    const bounds = d => { probe.position.copy(target).addScaledVector(dir, d); probe.lookAt(target); probe.updateMatrixWorld(); const q = pts.map(p => p.clone().project(probe)), xs = q.map(p => p.x * VW / 2), ys = q.map(p => -p.y * VH / 2); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; };
+    let lo = 6, hi = 110; for (let i = 0; i < 28; i++) { const d = (lo + hi) / 2, [a, b, e, f] = bounds(d); (b - a > aw || f - e > ah) ? lo = d : hi = d; }
+    const [a, b, e, f] = bounds(hi), dx = (a + b) / 2 - (A.l - A.r) / 2, dy = (e + f) / 2 - (A.t - A.b) / 2, end = target.clone().addScaledVector(dir, hi), off = [dx, dy];
+    if (now || still) { cam.position.copy(end); orbit.target.copy(target); offset = off; tween = null; } else tween = { t0: performance.now(), p: cam.position.clone(), q: orbit.target.clone(), o: [...offset], end, target, off };
+    applyOffset(); orbit.update();
+  }
+  let offset = [0, 0]; const applyOffset = () => { const a = host.clientWidth, b = host.clientHeight; cam.aspect = a / b; cam.setViewOffset(a, b, offset[0], offset[1], a, b); };
+  function resize() { const a = host.clientWidth, b = host.clientHeight; if (!a || !b) return; renderer.setSize(a, b); sc.traverse(o => o.isSprite && size(o)); fit(true); }
+  new ResizeObserver(resize).observe(host);
+
+  function draw() {
+    if (host.hidden) return; const now = performance.now();
+    if (tween) { const t = Math.min(1, (now - tween.t0) / 320), k = 1 - (1 - t) ** 3; cam.position.lerpVectors(tween.p, tween.end, k); orbit.target.lerpVectors(tween.q, tween.target, k); offset = tween.o.map((v, i) => v + (tween.off[i] - v) * k); applyOffset(); if (t === 1) tween = null; }
+    if (!still || tween) orbit.update();
+    if (body) { const k = rising ? Math.min(1, (now - rising) / 700) : 1, s = Math.max(.001, 1 - (1 - k) ** 3); body.scale.y = s; for (const o of [marks, inkG, cal]) if (o) o.visible = k === 1; if (k === 1) rising = 0; }
+    const sx = cam.position.x < 0 ? -1 : 1, sz = cam.position.z < 0 ? -1 : 1; walls.forEach(q => q.o.visible = q.s === -(q.a === 'x' ? sx : sz)); labels.forEach(l => l.f(l.o, sx, sz));
+    if (cal) { const u = cal.userData; u.lines.forEach(l => l.l.visible = l.sx === sx && l.sz === sz); u.tag.center.set(sx * sz > 0 ? 0 : 1, .5); u.tag.position.set(sx * (W / 2 + .12), u.y, -sz * D / 2); }
+    thin(); renderer.render(sc, cam);
+  }
+  /* Nomes que ficariam colados: mostra um a cada dois, três... O número da régua tira a marca vizinha do eixo. */
+  function thin() {
+    const P = p => { const q = p.clone().project(cam); return [q.x * host.clientWidth / 2, q.y * host.clientHeight / 2]; };
+    for (const a of ['x', 'z']) { const L = labels.filter(l => l.i?.[0] === a); if (L.length < 2) continue; const [p, q] = [P(L[0].o.position), P(L.at(-1).o.position)], n = L.length - 1, dx = Math.abs(p[0] - q[0]) / n, dy = Math.abs(p[1] - q[1]) / n, mw = Math.max(...L.map(l => l.o.userData.px[0])) + 4; let k = 1; while (k < 12 && dx * k < mw && dy * k < 15) k++; L.forEach((l, i) => l.o.visible = i % k === 0); }
+    labels.filter(l => l.o.userData.tick != null).forEach(l => { l.o.visible = !cal || !cal.visible || Math.abs(P(l.o.position)[1] - P(cal.userData.tag.position)[1]) > 15; });
+  }
+  renderer.setAnimationLoop(draw);
+
+  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+  const hit = e => { const r = el.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); sc.updateMatrixWorld(); /* o clique pode chegar antes do primeiro quadro da cena nova */ ray.setFromCamera(mouse, cam); return ray.intersectObjects(targets, false)[0]; };
+  const cellAt = h => { if (h.object.userData.r != null) return [h.object.userData.r, h.object.userData.s]; const near = (n, f, q) => { let b = 0; for (let i = 1; i < n; i++) if (Math.abs(f(i) - q) < Math.abs(f(b) - q)) b = i; return b; }; return [near(Z.length, pz, h.point.z), near(X.length, px, h.point.x)]; };
+  let live = null, down = null, liveG = null;
+  const add = e => { const h = hit(e); if (!h) { live.gap = true; return; } const n = h.face.normal.clone(); if (n.dot(ray.ray.direction) > 0) n.negate(); const p = h.point.clone().addScaledVector(n, .07), run = live.runs.at(-1), last = run?.at(-1);
+    const t = cellAt(h); if (!live.parts.some(q => q[0] === t[0] && q[1] === t[1])) live.parts.push(t); // vão entre barras: começa outro trecho em vez de ligar pelo ar
+    if (!run || live.gap || last.distanceTo(p) > 1.1) live.runs.push([p]); else if (last.distanceTo(p) > .08) run.push(p); else return; live.gap = false; const g = new THREE.Group(); live.runs.forEach(r => tube(r, g)); liveG = swap(liveG, g); };
+  el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; if (V.draw && !held && e.button === 0) { live = { kind: m() ? w.shape : 'bars', runs: [], parts: [] }; el.setPointerCapture(e.pointerId); add(e); } });
+  el.addEventListener('pointermove', e => { if (live) add(e); else if (!e.buttons && !V.draw && screen === 's3d') el.style.cursor = hit(e) ? 'pointer' : 'grab'; });
+  el.addEventListener('pointerup', e => { if (live) { if (live.runs.some(r => r.length > 1)) w.ink.push(live); live = null; liveG = swap(liveG, null); liveG = null; ink(); return; } if (screen !== 's3d' || V.draw || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return; const h = hit(e); let p = h ? cellAt(h) : null; if (p && !shown(w, ...p)) p = null; w.pick = p; pickCard(); });
+  G = {
+    stop() { if (document.activeElement === el) el.blur(); },
+    empty() { c = null; id = null; W = 9 * 1.25; D = 8 * 1.05; H = 5; SX = 1.25; SZ = 1.05; body = swap(body, null); marks = swap(marks, null); inkG = swap(inkG, null); cal = swap(cal, null); body = marks = inkG = cal = null; targets = []; axes(true); resize(); orbit.enabled = false; },
+    load(i) { id = i; c = CHARTS[i]; w = work(i); orbit.enabled = true; X = m() ? w.cols : w.rows; Z = m() ? w.rows : w.cols; SX = 1.25; SZ = m() ? 1.05 : 1.5; W = X.length * SX; D = Z.length * SZ; H = Math.min(8, Math.max(4.6, Math.max(W, D) * .44));
+      /* A câmera começa do lado das barras mais baixas, para as altas não taparem o resto. */
+      const tall = X.map((_, i) => Math.max(...Z.map((_, j) => (m() ? val(j, i) : val(i, j)) ?? 0))), half = Math.floor(tall.length / 2), mean = q => q.reduce((a, b) => a + b, 0) / (q.length || 1); side = mean(tall.slice(0, half)) > 1.25 * mean(tall.slice(-half)) ? 1 : -1; axes(); resize(); },
+    build() { orbit.enabled = !V.draw || held; el.style.cursor = ''; build(); }, caliper, ink, fit, rise() { rising = still ? 0 : performance.now(); },
+    hold(on) { held = on; orbit.enabled = !V.draw || on; el.style.cursor = on ? 'grab' : ''; },
+    turn(x, y) { const s = new THREE.Spherical().setFromVector3(cam.position.clone().sub(orbit.target)); s.theta += x * .12; s.phi = Math.min(Math.PI / 2 - .04, Math.max(.05, s.phi + y * .08)); cam.position.setFromSpherical(s).add(orbit.target); orbit.update(); },
+    dolly(k) { cam.position.sub(orbit.target).multiplyScalar(k).add(orbit.target); orbit.update(); },
+    /* Traço de exemplo: um círculo à mão na queda entre ImageNet-scale e CL-native. */
+    demo() { const pts = [], a = px(3.6), b = pz(2.5); for (let t = -.25; t < 6.45; t += .06) { const q = 1 + .05 * Math.sin(t * 2.3) + t * .012, x = a + Math.cos(t) * 1.7 * q, z = b + Math.sin(t) * .36 * q; pts.push(vec(x, surfY(x, z) + .07, z)); } w.ink.push({ kind: 'surface', runs: [pts], parts: [[2, 3], [3, 3]] }); },
+    png(name) { draw(); const s = renderer.getPixelRatio(), cv = document.createElement('canvas'), g = cv.getContext('2d'), a = host.clientWidth, b = host.clientHeight; cv.width = a * s; cv.height = b * s; g.drawImage(el, 0, 0); g.scale(s, s); g.fillStyle = '#eef3f7'; g.font = '700 13px B612'; g.fillText(c.title, 20, 28); g.fillStyle = '#a3afbc'; g.font = '11px B612'; const n = w.rows.filter((_, i) => !seen(w, 'r', i)).length + w.cols.filter((_, i) => !seen(w, 'c', i)).length + w.offB.size, d = Object.keys(w.doubts).length; g.fillText([n && `${n} ${n > 1 ? 'itens ocultos' : 'item oculto'}`, d && `${d} para conferir`].filter(Boolean).join(', '), 20, 46);
+      const h = 224, y = b - 40 - h, gr = g.createLinearGradient(0, y + h, 0, y); RAMP.forEach((q, i) => gr.addColorStop(i / 16, `rgb(${q.map(v => Math.round(v * 255))})`)); g.fillStyle = gr; g.fillRect(a - 32, y, 12, h); g.fillStyle = '#a3afbc'; g.textAlign = 'right'; ticks(c).forEach(t => g.fillText(br(t, c.step < 1 ? 1 : 0) + c.unit, a - 38, y + h - t / c.max * h + 4)); const l = document.createElement('a'); l.download = name; l.href = cv.toDataURL('image/png'); l.click(); },
+  };
+}
+document.body.classList.toggle('clean', new URLSearchParams(location.search).has('clean'));
+addEventListener('hashchange', route);
+scene3d().catch(err => { console.error(err); toast('Este navegador não conseguiu abrir o 3D. Atualize o navegador ou ative a aceleração de vídeo.'); }).finally(() => { route(); document.body.dataset.ready = '1'; });
+</script>
+</body>
+</html>

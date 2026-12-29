@@ -1,0 +1,128 @@
+/* chart-to-3d: design tokens. Fonte única de cor, tipo, espaço, raio e movimento.
+   Regra de cor: azul frio = dado, laranja = o que a mão da pessoa fez, amarelo = conferir. */
+
+@font-face { font-family: "B612"; font-weight: 400; font-display: block; src: url("assets/fonts/b612-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "B612"; font-weight: 700; font-display: block; src: url("assets/fonts/b612-latin-700-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark;
+
+  /* Superfícies */
+  --stage: #000000;          /* fundo do 3D */
+  --panel: #10141a;          /* faixa de imagens, tabela, diálogo */
+  --raised: #1a2029;         /* botão, campo, linha em hover */
+  --raised-hover: #252d38;
+  --pressed: #33404e;        /* opção ligada, sempre com borda --accent */
+  --veil: rgb(0 0 0 / .74);  /* fundo dos controles sobre o 3D */
+  --line: #2c3440;           /* divisória, sem função de controle */
+  --line-strong: #6b7787;    /* borda de campo e controle: 4,1:1 sobre --panel */
+
+  /* Texto (contraste sobre --panel) */
+  --text: #eef3f7;           /* 16,5:1 */
+  --text-2: #a3afbc;         /* 8,3:1 */
+  --text-3: #7f8b99;         /* 5,3:1, menor nível permitido para texto */
+
+  /* Ação e foco */
+  --accent: #d8faf9;         /* botão principal, item ativo: o topo da escala */
+  --on-accent: #06121a;
+  --focus: #ffffff;
+
+  /* Significado */
+  --hand: #ff6a2b;           /* traço, linhas do eixo, recorte, marca manual, valor editado */
+  --on-hand: #000000;
+  --hand-on-light: #b83a00;  /* laranja sobre imagem branca: 5,8:1 */
+  --doubt: #ffd21f;          /* conferir */
+  --on-doubt: #10141a;
+  --doubt-on-light: #8a5b00; /* contorno sobre imagem branca: 5,9:1 */
+  --error: #ff9a9a;
+
+  /* Escala de cores do 3D: 17 paradas igualmente espaçadas, interpolar em sRGB.
+     Passo CIEDE2000 entre paradas: 3,7 a 4,3. Luminosidade sempre crescente,
+     também em protanopia, deuteranopia e tritanopia simuladas. */
+  --ramp-00: #2447df;
+  --ramp-01: #2655e1;
+  --ramp-02: #2862e4;
+  --ramp-03: #2b6de8;
+  --ramp-04: #2e78ed;
+  --ramp-05: #3184f3;
+  --ramp-06: #4190f5;
+  --ramp-07: #4a9cf5;
+  --ramp-08: #51a9f5;
+  --ramp-09: #5cb5f5;
+  --ramp-10: #6bc1f6;
+  --ramp-11: #7ccdf7;
+  --ramp-12: #8cd7f5;
+  --ramp-13: #9de1f5;
+  --ramp-14: #b0ebf5;
+  --ramp-15: #c5f5f8;
+  --ramp-16: #d8faf9;
+  --ramp-gradient: linear-gradient(to top,
+    var(--ramp-00), var(--ramp-01), var(--ramp-02), var(--ramp-03), var(--ramp-04), var(--ramp-05),
+    var(--ramp-06), var(--ramp-07), var(--ramp-08), var(--ramp-09), var(--ramp-10), var(--ramp-11),
+    var(--ramp-12), var(--ramp-13), var(--ramp-14), var(--ramp-15), var(--ramp-16));
+
+  /* Traço: núcleo --hand com contorno preto. */
+  --ink-casing: #000000;
+  --ink-core-radius: .05;    /* unidades de cena; uma categoria = 1,25 */
+  --ink-casing-radius: .085;
+
+  /* Grade do 3D (branco com opacidade) */
+  --grid-floor: .2;
+  --grid-wall: .34;
+  --grid-label-px: 11;
+
+  /* Tipografia */
+  --font: "B612", "Segoe UI", system-ui, sans-serif;
+  --fs-1: 11px;   /* eixo, estado, legenda */
+  --fs-2: 12px;   /* padrão: botões, listas, tabela */
+  --fs-3: 13px;   /* título do gráfico, valor de campo principal */
+  --fs-4: 16px;   /* valor selecionado, título de diálogo */
+  --fs-5: 21px;   /* só telas sem gráfico: pasta, pergunta, erro */
+  --lh-tight: 1.25;
+  --lh: 1.5;
+  --fw: 400;
+  --fw-bold: 700;
+
+  /* Espaço: base 4 */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* Raio: cresce com o tamanho do objeto */
+  --r-1: 3px;     /* etiqueta sobre a imagem, célula */
+  --r-2: 5px;     /* botão, campo, miniatura */
+  --r-3: 10px;    /* diálogo */
+
+  /* Medidas */
+  --control: 32px;           /* altura de botão e campo */
+  --control-small: 28px;     /* linha de lista, célula da tabela */
+  --topbar: 56px;
+  --strip: 112px;            /* faixa de imagens */
+  --list: 216px;             /* lista de features */
+  --side: 380px;             /* painel da conferência de barras */
+  --side-wide: 600px;        /* painel da conferência de matriz */
+
+  /* Movimento */
+  --t-fast: 120ms;           /* hover, pressionado */
+  --t-base: 220ms;           /* painel, diálogo, câmera por teclado */
+  --t-rise: 700ms;           /* o gráfico sobe do plano ao abrir */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+/* Toque (notebook com tela sensível): alvos de 44 px. */
+@media (pointer: coarse) {
+  :root { --control: 44px; --control-small: 44px; --strip: 136px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-base: 0ms; --t-rise: 0ms; }
+}
+
+/* Alto contraste do sistema */
+@media (prefers-contrast: more) {
+  :root { --line: #6b7787; --text-2: #d5dde5; --text-3: #b9c4cf; --veil: #000000; --grid-floor: .4; --grid-wall: .6; }
+}
