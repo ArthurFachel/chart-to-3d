@@ -1,12 +1,12 @@
 # Gráficos 2D em 3D: projeto
 
-Data: 2026-12-29. Status: aprovado por Arthur, com duas mudanças: visual feito pelo agente designer e repositório publicado no GitHub.
+Data: 2026-12-29. Status: aprovado por Arthur, com três mudanças: visual feito pelo agente designer, repositório publicado no GitHub e gráficos de linhas na primeira versão.
 
 "Arthur" indica o que ele disse ou aprovou. "Proposta" indica escolha minha, que ele pode mudar.
 
 ## Intenção
 
-Arthur quer apontar o programa para uma pasta de imagens de gráficos (barras e matrizes), ver cada um em 3D e analisar melhor: passar feature por feature, ocultar barras e desenhar por cima. Ele usa sozinho e compartilha com amigos.
+Arthur quer apontar o programa para uma pasta de imagens de gráficos (barras, matrizes e linhas), ver cada um em 3D e analisar melhor: passar feature por feature, ocultar barras e desenhar por cima. Ele usa sozinho e compartilha com amigos.
 
 Uma leitura errada que parece certa é o pior resultado possível, porque a análise é feita em cima dela.
 
@@ -21,7 +21,9 @@ Uma leitura errada que parece certa é o pior resultado possível, porque a aná
 
 ## Fora do escopo
 
-- Ler gráficos de linha, pizza, dispersão ou imagens que já são 3D. O programa avisa que não lê esse tipo.
+- Pontos (PCA, t-SNE, resíduos, SHAP) e distribuição (boxplot, violino): ficam para as próximas versões, nessa ordem. (Arthur)
+- Pizza, árvores de decisão, diagramas de redes e imagens que já são 3D.
+- Em todos esses casos, o programa avisa que não lê o tipo.
 - Calcular loss landscape: exige os pesos do modelo. A imagem de referência vale só pelo visual.
 - Abrir CSV como fonte, usar IA paga, hospedar na internet, contas de usuário, versão para celular do programa.
 
@@ -29,7 +31,7 @@ Uma leitura errada que parece certa é o pior resultado possível, porque a aná
 
 - Mostrar valor duvidoso sem avisar.
 - Alterar, mover ou criar arquivos na pasta de imagens.
-- Uma superfície ligar barras de categorias diferentes, sugerindo valores que não existem.
+- Uma superfície ligar barras de categorias ou curvas diferentes, sugerindo valores que não existem.
 - O amigo precisar instalar algo ou ter internet para abrir o arquivo.
 - Texto grande cobrindo o gráfico.
 
@@ -58,7 +60,7 @@ Uma leitura errada que parece certa é o pior resultado possível, porque a aná
 Barras:
 - Verticais e horizontais; simples, agrupadas e sobrepostas a partir da mesma base (`growth.png`). Cada cor da legenda é uma série.
 - Uma cor clara no último período pode ser a mesma série com destaque (2026 em `growth.png`). Na dúvida, marca para conferir em vez de criar outra série em silêncio.
-- Uma linha por cima das barras é ignorada e não conta como borda da barra.
+- Uma linha por cima das barras é ignorada, com aviso, e não conta como borda da barra.
 - Valor pelo eixo. Sem eixo, pelo número escrito na barra (`overview.png`). Com os dois, compara; se discordarem, marca para conferir.
 - Sobrepostas e empilhadas podem ser idênticas na imagem. Quando há cores encostadas na mesma barra, o programa pergunta uma vez por gráfico qual é o caso, mostrando o valor que cada opção daria, e só abre o 3D depois da resposta. (Proposta)
 - Barras de erro e barras negativas: não lidas na primeira versão; se detectadas, avisa. (Proposta)
@@ -70,14 +72,23 @@ Matriz:
 - Sem número e sem escala, Arthur informa o mínimo e o máximo.
 - Célula vazia ou mascarada fica sem valor, nunca zero. No 3D, vira um buraco.
 
-Dúvida: cada valor guarda de onde veio (eixo, número escrito, cor ou manual) e por que está em dúvida. Marca quando a leitura de texto é fraca, as marcas do eixo não são regulares, a borda está encoberta, a barra tem menos de 3 pixels de altura, a cor está longe da escala ou duas fontes discordam. Eixo logarítmico é tratado como não regular e pede conferência. (Proposta)
+Linhas: (Proposta, exceto onde indicado)
+- Cada cor da legenda é uma curva. Também lê linha tracejada. Até 12 curvas.
+- Com marcadores, os valores são os dos marcadores. Sem marcadores, a curva é medida ao longo do eixo e guardada com até 200 pontos; a tabela mostra os valores nas marcas do eixo x, o mínimo, o máximo e o último.
+- Cada curva tem os próprios valores de x, porque em ROC e precisão-recall eles não são iguais.
+- Eixos lineares ou logarítmicos nos dois sentidos, comuns em loss e learning rate. O 3D mantém a escala da imagem.
+- Trecho coberto por outra curva: marca para conferir. Trecho sem linha fica vazio e não é ligado.
+- Curvas da mesma cor que se cruzam: marca todas para conferir.
+- Faixa sombreada em volta da curva e segundo eixo y: não lidos na primeira versão; se detectados, avisa.
+
+Dúvida: cada valor guarda de onde veio (eixo, número escrito, cor ou manual) e por que está em dúvida. Marca quando a leitura de texto é fraca, as marcas do eixo não são regulares, a borda está encoberta, a barra tem menos de 3 pixels de altura, a cor está longe da escala ou duas fontes discordam. Eixo logarítmico em barras é tratado como não regular e pede conferência. (Proposta)
 
 ### 3. Conferência
 Fluxo aprovado em mockup. O visual final está em `docs/design/`.
 - Valores sobre a imagem, tabela ao lado e ligação entre os dois por clique. Dúvidas em amarelo, com botão que leva à próxima.
 - "Ajustar eixo": duas linhas arrastáveis, com o número de cada uma editável; os valores não editados à mão são recalculados.
-- Também dá para corrigir nomes, séries e tipo do gráfico, e adicionar ou apagar uma barra ou célula. (Proposta)
-- Se nada for reconhecido, abre na marcação manual: dois pontos do eixo e o topo de cada barra, ou os cantos e o número de linhas e colunas da matriz.
+- Também dá para corrigir nomes, séries e tipo do gráfico, e adicionar ou apagar uma barra, célula, curva ou ponto. (Proposta)
+- Se nada for reconhecido, abre na marcação manual: dois pontos do eixo e o topo de cada barra, os cantos e o número de linhas e colunas da matriz, ou dois pontos de cada eixo e os pontos de cada curva.
 - Dá para ir ao 3D com dúvidas pendentes; elas continuam marcadas lá e no arquivo exportado. (Proposta)
 
 ### 4. Visualização 3D
@@ -97,7 +108,8 @@ Layout B aprovado em mockup. O visual final está em `docs/design/`.
 - Fundo preto, grade branca fina, cores do azul ao quase branco pelo valor e escala ao lado. Cores e medidas em `docs/design/tokens.css`.
 - Barras: categoria em um eixo, série em outro, valor na altura. Nunca viram superfície.
 - Matriz: abre em superfície e alterna para blocos. A superfície passa exatamente pelos valores das células, interpola só entre vizinhas visíveis e não atravessa linha oculta nem célula vazia.
-- "Feature" é a categoria nas barras e a linha na matriz. Séries (nas barras) e colunas (na matriz) também podem ser ocultadas. (Proposta)
+- Linhas: uma fita por curva, uma atrás da outra, com x em um eixo e o valor na altura. Um ponto marca cada valor lido de marcador. As fitas nunca são ligadas entre si. (Proposta aceita por Arthur: "uma fita por curva")
+- "Feature" é a categoria nas barras, a linha na matriz e a curva nas linhas. Séries (nas barras) e colunas (na matriz) também podem ser ocultadas. (Proposta)
 - Clicar no nome isola; Anterior e Próxima percorrem; Todas restaura tudo.
 - Clicar em um ponto mostra o valor exato, a origem e permite ocultar aquela barra ou bloco.
 - A escala de altura não muda ao ocultar itens, para a comparação continuar válida. (Proposta)
@@ -142,18 +154,20 @@ Figuras do repositório público `ArthurFachel/cl-bibliometrics` (`figures/`), c
 | `growth.png` | pergunta se é sobreposta ou empilhada; duas séries, linha ignorada |
 | `overview.png`, esquerda | 9 barras lidas pelos números escritos |
 | `benchmarks.png`, esquerda | matriz 8 x 9 lida pelos números, conferida pela cor |
-| `drivers.png` | barras lidas ou marcadas para conferir |
-| `subareas.png` | avisa que não lê linhas |
+| `drivers.png`, esquerda | barras lidas ou marcadas para conferir |
+| `subareas.png`, dois painéis | 6 curvas de 12 pontos em cada um |
+| `countries.png`, direita | 4 curvas de 9 pontos |
+| `drivers.png`, direita | 3 curvas de 6 pontos |
 
-- Metas: erro de até 1% da faixa do eixo nas barras, até 3% da escala na matriz por cor, e número escrito lido igual. (Proposta)
+- Metas: erro de até 1% da faixa do eixo nas barras e linhas, até 3% da escala na matriz por cor, e número escrito lido igual. (Proposta)
 - Todo valor fora da meta precisa estar marcado para conferir. Este é o critério mais importante.
-- Marcar tudo não vale como acerto: no máximo 10% dos valores marcados em `countries.png`, `overview.png` e `benchmarks.png`, e 30% em `growth.png` e `drivers.png`. (Proposta)
+- Marcar tudo não vale como acerto: no máximo 10% dos valores marcados em `countries.png`, `overview.png` e `benchmarks.png`, e 30% em `growth.png`, `drivers.png` e `subareas.png`, onde várias curvas coincidem. (Proposta)
 - Em barras pequenas, erro acima de 20% do próprio valor também fica fora da meta, mesmo dentro de 1% do eixo. (Proposta)
-- Também testar figuras geradas com valores conhecidos: matriz sem números (leitura pela cor), matriz de -1 a 1, matriz triangular com células vazias, matriz 50 x 50, barras verticais agrupadas, fundo escuro, print reduzido, JPG comprimido. Assim o programa não fica ajustado só a estas seis figuras.
+- Também testar figuras geradas com valores conhecidos: matriz sem números (leitura pela cor), matriz de -1 a 1, matriz triangular com células vazias, matriz 50 x 50, barras verticais agrupadas, curva de loss com ruído e sem marcadores, eixo logarítmico, ROC, linha tracejada, dispersão (deve avisar que não lê), fundo escuro, print reduzido, JPG comprimido. Assim o programa não fica ajustado só a estas seis figuras.
 - O HTML exportado abre por duplo clique com a rede desligada.
 - A pasta de imagens fica idêntica depois do uso.
 
-Já medido: em `countries.png`, medindo os pixels com cores, posições das barras e números do eixo informados à mão, o maior erro nas 24 barras foi de 0,03 ponto percentual. Isso mostra que a medição é viável; não testa a detecção automática nem a leitura de texto.
+Já medido: em `countries.png`, medindo os pixels com cores, posições das barras e números do eixo informados à mão, o maior erro nas 24 barras foi de 0,03 ponto percentual. Isso mostra que a medição é viável; não testa a detecção automática nem a leitura de texto. Do mesmo modo, nas quatro linhas do painel direito (36 pontos), o maior erro foi de 0,19 ponto percentual.
 
 ## Riscos
 

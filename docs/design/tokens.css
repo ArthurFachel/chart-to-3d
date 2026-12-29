@@ -66,9 +66,16 @@
   --ink-core-radius: .05;    /* unidades de cena; uma categoria = 1,25 */
   --ink-casing-radius: .085;
 
+  /* Fita das linhas, em unidades de cena */
+  --ribbon-half: .28;        /* meia largura = distância entre curvas x .28 */
+  --ribbon-half-long: .15;   /* curva longa sem marcador: mais estreita, o ruído lê melhor */
+  --ribbon-half-max: .42;
+  --ribbon-thickness: .1;    /* para baixo: o topo é o valor exato */
+
   /* Grade do 3D (branco com opacidade) */
   --grid-floor: .2;
   --grid-wall: .34;
+  --grid-minor: .13;         /* marcas 2 a 9 de cada década, só em eixo log */
   --grid-label-px: 11;
 
   /* Tipografia */
@@ -105,6 +112,7 @@
   --list: 216px;             /* lista de features */
   --side: 380px;             /* painel da conferência de barras */
   --side-wide: 600px;        /* painel da conferência de matriz */
+  --side-lines: 520px;       /* painel da conferência com 4 curvas ou mais */
 
   /* Movimento */
   --t-fast: 120ms;           /* hover, pressionado */
@@ -124,5 +132,5 @@
 
 /* Alto contraste do sistema */
 @media (prefers-contrast: more) {
-  :root { --line: #6b7787; --text-2: #d5dde5; --text-3: #b9c4cf; --veil: #000000; --grid-floor: .4; --grid-wall: .6; }
+  :root { --line: #6b7787; --text-2: #d5dde5; --text-3: #b9c4cf; --veil: #000000; --grid-floor: .4; --grid-wall: .6; --grid-minor: .3; }
 }
