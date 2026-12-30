@@ -14,7 +14,7 @@ from chart_to_3d.imaging import (
     page_color,
     to_lab,
 )
-from chart_to_3d.legend import clip, erase, find_legend, grid_lines, legend_area
+from chart_to_3d.legend import clip, erase, find_legend, grid_lines, legend_area, neutral
 from chart_to_3d.model import Box, Kind
 from chart_to_3d.ocr import TextBox
 
@@ -69,18 +69,20 @@ def _overlap(a: Box, b: Box) -> float:
     return w * h / min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
 
 
-def _plots(img: np.ndarray, lab: np.ndarray, page: np.ndarray, texts: list[TextBox]) -> list[Box]:
+def _plots(
+    img: np.ndarray, lab: np.ndarray, page: np.ndarray, texts: list[TextBox], contrast_limit: float = 35
+) -> list[Box]:
     height, width = img.shape[:2]
     contrast = np.abs(lab[..., 0] - page[0])
     chroma = np.hypot(lab[..., 1] - page[1], lab[..., 2] - page[2])
-    spine = (contrast > 35) & (chroma < 22)
+    spine = (contrast > contrast_limit) & (chroma < 22)
     near = max(5.0, 0.008 * max(height, width))
     strict = spine & (contrast > 0.88 * contrast.max())  # keeps gray or pastel bars out of the axis line
     # Gray and pastel bars standing on the axis hide it: drop everything thick and join what is left.
     thick = cv2.morphologyEx(spine.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)) > 0
     masks = (strict, spine, spine & ~thick)
     pieces = [s for m in masks for s in _segments(m, max(16, int(0.02 * width)), horizontal=True)]
-    rows = _join(pieces, contrast > 35)
+    rows = _join(pieces, contrast > contrast_limit)
     rows = [r for r in rows if r[2] - r[0] >= 0.1 * width]
     cols = [s for m in masks for s in _segments(m, max(40, int(0.15 * height)), horizontal=False)]
 
@@ -243,6 +245,10 @@ def _runs(mask: np.ndarray, color_img: np.ndarray, dist: np.ndarray) -> Kind:
         return "lines"
     if short_shapes >= 8:
         return "lines" if np.median(elongation) > 5 else "scatter"
+    # Shrinking an image breaks thin curves into bits of slightly different color: look at the ink as a whole.
+    count, _, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    if any(w > 0.35 * width and area < 0.15 * w * h for _, _, w, h, area in stats[1:count]):
+        return "lines"
     return "other"
 
 
@@ -288,7 +294,8 @@ def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox
     if min(window.shape[:2]) < 20:
         return "other"
     origin = (left + inset, top + inset)
-    dist = distance(to_lab(window), color_to_lab(page_color(window)))
+    lab = to_lab(window)
+    dist = distance(lab, color_to_lab(page_color(window)))
     ink = dist > 10
     share = float((distance(to_lab(window), color_to_lab(page_color(img))) > 4).mean())
     if (scale and share > 0.3) or _number_grid(texts, plot):
@@ -297,7 +304,7 @@ def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox
     area = legend_area(find_legend(img, plot, texts))
     if area:
         erase(ink, [area], origin)
-    ink &= ~grid_lines(ink)
+    ink &= ~grid_lines(ink, neutral(lab))
     height, width = ink.shape
     k = max(5, round(0.017 * min(height, width)))
     solid = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((k, k), np.uint8)) > 0
@@ -310,7 +317,12 @@ def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox
         at_left = solid[:, :edge].any(1)[rows].mean()
         blurred = cv2.medianBlur(window, 5)
         colors = len(color_clusters(blurred, solid, min_share=0.01))
-        if share > 0.3 and (colors >= 9 or min(at_top, at_right, at_bottom, at_left) > 0.3):
+        # Cells cover much of the plot. Markers on a shaded background do not.
+        if (
+            share > 0.3
+            and solid.mean() > 0.1
+            and (colors >= 9 or min(at_top, at_right, at_bottom, at_left) > 0.3)
+        ):
             return "matrix"
         if max(shared_edge(solid)) > 0.85:
             return "bars"
@@ -322,6 +334,8 @@ def suggest_panels(img: np.ndarray, texts: list[TextBox]) -> list[Panel]:
     lab = to_lab(img)
     page = color_to_lab(page_color(img))
     plots = _plots(img, lab, page, texts)
+    if not plots:  # some styles draw the axes in light gray, like the grid
+        plots = _plots(img, lab, page, texts, contrast_limit=10)
     panels = []
     for plot in plots:
         others = [p for p in plots if p != plot]

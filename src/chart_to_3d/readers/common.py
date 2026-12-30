@@ -121,6 +121,18 @@ def split_merged(texts: list[TextBox], centers: Sequence[float]) -> list[TextBox
     return out
 
 
+def _next_to_axis(texts: list[TextBox], side: Side) -> list[TextBox]:
+    """Only the column of labels closest to the axis: past it may be the labels of a neighbour."""
+    if not texts:
+        return texts
+    height = float(np.median([t.box[3] - t.box[1] for t in texts]))
+    if side == "left":
+        edge = max(t.box[2] for t in texts)
+        return [t for t in texts if t.box[2] > edge - 1.2 * height]
+    edge = min(t.box[0] for t in texts)
+    return [t for t in texts if t.box[0] < edge + 1.2 * height]
+
+
 def read_axis(
     img: np.ndarray,
     plot: Box,
@@ -137,6 +149,7 @@ def read_axis(
         position = [t.cx for t in near]
         lo_px, hi_px = plot[0], plot[2]
     else:
+        near = _next_to_axis(near, side)
         position = [t.cy for t in near]
         lo_px, hi_px = plot[3], plot[1]
     words = _powers([t.text for t in near])

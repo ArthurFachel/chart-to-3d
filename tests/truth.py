@@ -74,6 +74,14 @@ def real_truth(name: str, panel: int = 0) -> Truth:
             values = [[float(f"{float(r[f]):.0%}"[:-1]) for r in rows] for f in families]
             cols = [f"{r['first_year']} n={r['works_with_benchmark']}" for r in rows]
             return Truth("matrix", 61.45, families, cols, values, printed=True)
+        case "benchmarks", 1:
+            columns = {
+                "name or cite": "any_benchmark",
+                "name in abstract": "any_mention",
+                "cite dataset paper": "any_cite",
+                "has reference list": "with_refs",
+            }
+            return _curves("benchmark_by_year", columns, "first_year", 2018, 100)
         case "drivers", 0:
             rows, values = [], []
             table = {(r["cited_cohort"], r["group"]): r for r in _table("drivers_influence")}

@@ -52,11 +52,14 @@ def _read_at(img: np.ndarray, scale: float) -> list[TextBox]:
     if result.txts is None:
         return []
     found = []
+    largest = 0.15 * min(img.shape[:2])
     for text, score, corners in zip(result.txts, result.scores, result.boxes, strict=True):
         if not any(ch.isalnum() for ch in text):  # markers are sometimes read as bullets
             continue
         x0, y0 = np.min(corners, axis=0) / scale
         x1, y1 = np.max(corners, axis=0) / scale
+        if min(x1 - x0, y1 - y0) > largest:  # a zigzag curve read as one huge letter
+            continue
         clean = _TICK_RESIDUE.sub(r"\1", text.strip())
         found.append(TextBox(clean, float(score), (float(x0), float(y0), float(x1), float(y1))))
     return found

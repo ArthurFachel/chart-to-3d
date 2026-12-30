@@ -85,7 +85,8 @@ def _swatch(img: np.ndarray, text: TextBox, others: list[TextBox]) -> tuple[tupl
     window = img[top:bottom, left:right]
     lab = to_lab(window)
     dist = distance(lab, color_to_lab(main_color(window)))
-    for threshold in (18, 10, 6):  # JPEG noise needs the first, pastel samples need the last
+    # Curves show faintly through a legend, so start high. Pastel samples need the last ones.
+    for threshold in (40, 18, 10, 6):
         mask = _isolated(dist > threshold, [t.box for t in others if t is not text], (left, top), h)
         if mask is not None:
             break
@@ -96,6 +97,30 @@ def _swatch(img: np.ndarray, text: TextBox, others: list[TextBox]) -> tuple[tupl
     color = main_color(window[core])
     box = (left + float(xs[0]), top + float(ys[0]), left + float(xs[-1]) + 1, top + float(ys[-1]) + 1)
     return color, box
+
+
+def _aligned(entries: list[tuple[float, Series]]) -> list[tuple[float, Series]]:
+    """The largest block of entries lined up in rows or columns: a marker read as text stands alone."""
+    if len(entries) < 3:
+        return entries
+    boxes = np.array([(left, *s.area) for left, s in entries])
+    height = float(np.median(boxes[:, 4] - boxes[:, 2]))
+    middle = (boxes[:, 2] + boxes[:, 4]) / 2
+    block = list(range(len(entries)))
+    for i in range(len(entries)):
+        for j in range(i):
+            below = (
+                abs(boxes[i, 0] - boxes[j, 0]) < 0.6 * height and abs(middle[i] - middle[j]) < 2.6 * height
+            )
+            apart = max(boxes[i, 1], boxes[j, 1]) - min(boxes[i, 3], boxes[j, 3])
+            beside = abs(middle[i] - middle[j]) < 0.4 * height and apart < 3 * height
+            if below or beside:
+                block = [block[j] if b == block[i] else b for b in block]
+    sizes = [block.count(b) for b in block]
+    if max(sizes) < 2:
+        return entries
+    main = block[int(np.argmax(sizes))]
+    return [e for e, b in zip(entries, block, strict=True) if b == main]
 
 
 def find_legend(img: np.ndarray, plot: Box, texts: list[TextBox], limit: Box | None = None) -> list[Series]:
@@ -113,6 +138,7 @@ def find_legend(img: np.ndarray, plot: Box, texts: list[TextBox], limit: Box | N
             color, box = found
             joined = (box[0], min(box[1], text.box[1]), text.box[2], max(box[3], text.box[3]))
             entries.append((text.box[0], Series(text.text, color, text.score, joined)))
+    entries = _aligned(entries)
     # matplotlib fills legend columns top to bottom, left to right
     entries.sort(key=lambda e: e[0])
     columns: list[list[Series]] = []
@@ -130,12 +156,12 @@ def find_legend(img: np.ndarray, plot: Box, texts: list[TextBox], limit: Box | N
     return ordered
 
 
-def legend_area(series: list[Series]) -> Box | None:
-    """The whole legend with its frame, or None without a legend."""
+def legend_area(series: list[Series], margin: float = 0.9) -> Box | None:
+    """The whole legend, or None without one. The default margin, in text heights, holds a frame."""
     areas = np.array([s.area for s in series if s.area])
     if not len(areas):
         return None
-    pad = 0.9 * float(np.median(areas[:, 3] - areas[:, 1]))
+    pad = margin * float(np.median(areas[:, 3] - areas[:, 1]))
     x0, y0 = areas[:, :2].min(0) - pad
     x1, y1 = areas[:, 2:].max(0) + pad
     return float(x0), float(y0), float(x1), float(y1)
@@ -149,15 +175,23 @@ def find_series(img: np.ndarray, panel: Panel, texts: list[TextBox]) -> list[Ser
     left, top, right, bottom = clip(panel.plot, img.shape)
     inset = 4
     window = img[top + inset : bottom - inset, left + inset : right - inset]
-    dist = distance(to_lab(window), color_to_lab(page_color(window)))
+    lab = to_lab(window)
+    dist = distance(lab, color_to_lab(page_color(window)))
     ink = dist > 18
     erase(ink, [t.box for t in texts], (left + inset, top + inset), pad=2)
-    ink &= ~grid_lines(ink)
+    ink &= ~grid_lines(ink, neutral(lab))
     return [Series("", color) for color in color_clusters(window, core_mask(dist, ink), min_share=0.04)]
 
 
-def grid_lines(ink: np.ndarray) -> np.ndarray:
-    """Thin lines that cross the whole plot, horizontally or vertically."""
+def neutral(lab: np.ndarray) -> np.ndarray:
+    """Black, white and gray pixels."""
+    return np.hypot(lab[..., 1], lab[..., 2]) < 10
+
+
+def grid_lines(ink: np.ndarray, gray: np.ndarray | None = None) -> np.ndarray:
+    """Thin lines that cross the whole plot. With `gray`, a colored line that does so is a flat curve."""
+    if gray is not None:
+        ink = ink & gray
     grid = np.zeros_like(ink)
     thin = max(4, round(0.008 * max(ink.shape)))
     for axis in (0, 1):
