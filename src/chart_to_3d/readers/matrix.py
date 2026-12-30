@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from chart_to_3d.axis import Calibration, parse_numbers
-from chart_to_3d.imaging import color_to_lab, distance, page_color, to_lab
+from chart_to_3d.imaging import color_to_lab, distance, lab_to_hex, page_color, to_lab
 from chart_to_3d.model import Axis, Box, Chart, Doubt, Failed, Value
 from chart_to_3d.ocr import TextBox
 from chart_to_3d.panels import Panel
@@ -15,6 +15,7 @@ from chart_to_3d.readers.common import AxisRead, read_axis, read_names, read_tit
 from chart_to_3d.settings import ReadingSettings
 
 _MIN_GRID_FIT = 0.55
+_RAMP_STEPS = 17
 _MOSTLY_PRINTED = 0.6
 _LIGHTNESS_FIRST = np.array([1.0, 0.3, 0.3])
 
@@ -198,6 +199,14 @@ def _out_of_order(printed: dict[tuple[int, int], Printed], colors: np.ndarray) -
     return suspects
 
 
+def _ramp(values: np.ndarray, lab: np.ndarray, axis: Axis) -> list[str]:
+    """The color of evenly spaced values, from those seen in the color bar or in the cells."""
+    seen = np.unique(values)
+    colors = np.array([lab[values == v].mean(axis=0) for v in seen])
+    steps = np.linspace(axis.lo, axis.hi, _RAMP_STEPS)
+    return [lab_to_hex(c) for c in np.stack([np.interp(steps, seen, colors[:, k]) for k in range(3)], axis=1)]
+
+
 def _in_percent(scale: ColorScale) -> ColorScale:
     """A color bar from 0 to 1 beside cells written as percentages."""
     a = scale.axis.axis
@@ -268,15 +277,18 @@ def read_matrix(
         values.append(line)
     if scale:
         axis = scale.axis.axis
+        ramp = _ramp(scale.values, scale.lab, axis)
     else:
         written = [p.v for p in printed.values()]
         axis = Axis(lo=min(written), hi=max(written), suffix=unit)
+        ramp = _ramp(np.array(written), np.array([colors[at] for at in printed]), axis)
     return Chart(
         kind="matrix",
         title=read_title(texts, plot, panel.box),
         rows=[r.text for r in rows],
         cols=[c.text for c in cols],
         values=values,
+        ramp=ramp,
         y_axis=axis,
     )
 

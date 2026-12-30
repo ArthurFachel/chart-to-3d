@@ -91,6 +91,10 @@ export function stretch(view, r, c) {
 
 export function sourceText(view, r, c) {
   const cell = view.values[r][c];
+  return originText(view, r, cell) + (cell.accepted?.length ? ', aceito sem conferir' : '');
+}
+
+function originText(view, r, cell) {
   if (cell.edited) return 'editado à mão';
   if (cell.source === 'manual') return 'marcado à mão';
   if (cell.source === 'printed') return 'número escrito na imagem';

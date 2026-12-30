@@ -45,6 +45,13 @@ def color_to_lab(color: tuple[int, int, int]) -> np.ndarray:
     return to_lab(np.array([[color]], np.uint8))[0, 0]
 
 
+def lab_to_hex(lab: np.ndarray) -> str:
+    """A CIELAB color as #rrggbb."""
+    bgr = cv2.cvtColor(np.asarray(lab, np.float32).reshape(1, 1, 3), cv2.COLOR_LAB2BGR)[0, 0]
+    b, g, r = (int(v) for v in np.rint(np.clip(bgr, 0, 1) * 255))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 def distance(lab: np.ndarray, color: np.ndarray) -> np.ndarray:
     """CIELAB distance from every pixel to one color."""
     return np.linalg.norm(lab - color, axis=-1)

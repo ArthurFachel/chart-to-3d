@@ -196,3 +196,78 @@ def test_manual_matrix_reads_the_cells(client: TestClient, folder: Path, limits:
     byhand = client.post(f"/api/images/{image}/manual", json={"box": box, "marks": marks}).json()["reading"]
     flat = [[v["v"] for row in c["values"] for v in row] for c in (auto, byhand)]
     assert flat[1] == pytest.approx(flat[0], abs=0.01) and byhand["rows"] == auto["rows"]
+
+
+def test_accept_keeps_corrections_and_remembers_the_doubts(client: TestClient, folder: Path) -> None:
+    shutil.copy(FIGURES / "subareas.png", folder / "a.png")
+    image = _open(client, folder)
+    first, second = client.get(f"/api/images/{image}/panels").json()["panels"]
+    chart = client.post(f"/api/images/{image}/read", json={"box": first["box"]}).json()["reading"]
+    chart["curves"][0]["points"][0]["y"] |= {"v": 99, "edited": True}
+    url = f"/api/images/{image}/work/"
+    client.put(url + first["id"], json={"chart": chart, "box": first["box"]})
+
+    got = client.post(f"/api/images/{image}/accept", json={}).json()
+    assert got == {
+        "status": {"state": "accepted", "doubts": 0},
+        "charts": 2,
+        "failed": 0,
+        "asked": 0,
+        "skipped": 0,
+    }
+    kept = client.get(url + first["id"]).json()["chart"]
+    assert kept["curves"][0]["points"][0]["y"]["v"] == 99
+    values = [p["y"] for c in kept["curves"] for p in c["points"]]
+    before = [p["y"] for c in chart["curves"] for p in c["points"]]
+    assert [v["accepted"] for v in values] == [v["doubts"] for v in before]
+    assert not any(v["doubts"] for v in values) and any(v["accepted"] for v in values)
+    assert client.get(url + second["id"]).json() is not None
+
+
+@pytest.mark.parametrize("stacking", [None, "stacked"])
+def test_accept_does_not_guess_about_stacked_bars(
+    client: TestClient, folder: Path, stacking: str | None
+) -> None:
+    shutil.copy(FIGURES / "growth.png", folder / "a.png")
+    image = _open(client, folder)
+    got = client.post(f"/api/images/{image}/accept", json={"stacking": stacking}).json()
+    assert (got["charts"], got["asked"]) == ((1, 0) if stacking else (0, 1))
+    assert got["status"]["state"] == ("accepted" if stacking else "unread")
+
+
+def test_accept_skips_what_is_not_supported(client: TestClient, folder: Path) -> None:
+    shutil.copy(path_of("scatter"), folder / "a.png")
+    got = client.post(f"/api/images/{_open(client, folder)}/accept", json={}).json()
+    assert (got["skipped"], got["status"]["state"]) == (1, "unsupported")
+
+
+def test_marks_by_hand_take_the_colors_under_the_clicks(client: TestClient, folder: Path) -> None:
+    image = _open(client, folder)
+    bars, lines = client.get(f"/api/images/{image}/panels").json()["panels"]
+    read = [
+        client.post(f"/api/images/{image}/read", json={"box": p["box"]}).json()["reading"]
+        for p in (bars, lines)
+    ]
+    boxes = [v["box"] for v in read[0]["values"][0]]
+    axis = {"points": read[0]["y_axis"]["anchors"]}
+    marks = {"kind": "bars", "axis": axis, "horizontal": True, "rows": ["CN"], "cols": ["a", "b", "c"]}
+    marks |= {"colors": ["#ff0000"] * 3, "tops": [[b[2], (b[1] + b[3]) / 2] for b in boxes]}
+    url = f"/api/images/{image}/manual"
+    chart = client.post(url, json={"box": bars["box"], "marks": marks}).json()["reading"]
+    assert _far(chart["colors"], read[0]["colors"]) < 12
+
+    middle = [
+        [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
+        for b in (p["y"]["box"] for p in read[1]["curves"][0]["points"])
+    ]
+    marks = {"kind": "lines", "x_axis": {"points": read[1]["x_axis"]["anchors"]}}
+    marks |= {"y_axis": {"points": read[1]["y_axis"]["anchors"]}}
+    marks |= {"curves": [{"name": "a", "color": "#00ff00", "points": middle}]}
+    chart = client.post(url, json={"box": lines["box"], "marks": marks}).json()["reading"]
+    assert _far(chart["colors"], [read[1]["curves"][0]["color"]]) < 25
+
+
+def _far(a: list[str], b: list[str]) -> int:
+    """The largest difference in any channel."""
+    rgb = [[int(c[i : i + 2], 16) for c in colors for i in (1, 3, 5)] for colors in (a, b)]
+    return int(np.abs(np.subtract(*rgb)).max())

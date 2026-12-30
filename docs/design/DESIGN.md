@@ -6,6 +6,12 @@ Onde este documento e o projeto aprovado divergem em aparência, vale este. Muda
 
 **Atualização: linhas.** Gráficos de linhas entraram na primeira versão. As telas de barras e matriz não mudaram; veja a seção Linhas.
 
+**Atualização: cores do gráfico e Validar todas.** Pedidos do Arthur depois do design. Valem sobre o resto deste documento.
+
+- O 3D abre com as cores da imagem: a da série em barras e curvas, a escala original em matrizes. O botão "Cores do gráfico" (P) alterna com a escala azul por valor. Com cor de série, a barra da escala fica cinza e só marca a altura.
+- Aviso quando duas séries têm cores parecidas (distância Oklab abaixo de 0,06), quando uma cor some no preto (contraste abaixo de 1,8; 1,2 em matriz) ou quando a escala repete cores. Traz o botão "Usar cores por valor". Não simula daltonismo.
+- "Validar todas", na faixa de imagens, lê e aceita tudo sem mostrar. A miniatura diz "Aceito sem conferir", o cartão do valor diz a origem e "aceito sem conferir", e a conferência tem "Rever".
+
 ## Ideia central
 
 O programa é um instrumento de leitura. Uma cor, um significado:

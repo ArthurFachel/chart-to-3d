@@ -3,7 +3,9 @@
 import { h, typing } from '../viewer/dom.js';
 import { icon, installIcons } from '../viewer/icons.js';
 import { keysDialog, mountViewer } from '../viewer/index.js';
+import { depthOrder, toView } from '../viewer/layout.js';
 import { ApiError, api, errorText } from './api.js';
+import { openBatch } from './batch.js';
 import { mountCheck } from './check.js';
 import { newWork } from './edit.js';
 import { openExport } from './export.js';
@@ -85,7 +87,8 @@ const items = h('div', { class: 'items' });
 const folderName = h('b'), folderCount = h('span', { class: 'muted small' });
 const toggle = h('button', { type: 'button', class: 'btn quiet square toggle', id: 'stripToggle', onclick: () => collapse() });
 const strip = h('nav', { id: 'strip', 'aria-label': 'Imagens da pasta', hidden: true },
-  h('button', { type: 'button', class: 'folder-btn', id: 'changeFolder', title: 'Trocar pasta', onclick: () => showFolder() }, h('span', {}, icon('folder-open'), folderName), folderCount, h('span', { class: 'muted small' }, 'Trocar pasta')), items, toggle);
+  h('button', { type: 'button', class: 'folder-btn', id: 'changeFolder', title: 'Trocar pasta', onclick: () => showFolder() }, h('span', {}, icon('folder-open'), folderName), folderCount, h('span', { class: 'muted small' }, 'Trocar pasta')), items,
+  h('button', { type: 'button', class: 'btn', id: 'acceptAll', title: 'Ler e aceitar todas as imagens sem conferir', onclick: () => acceptAll() }, icon('check'), 'Validar todas'), toggle);
 
 function collapse(closed = !strip.classList.contains('closed')) {
   strip.classList.toggle('closed', closed);
@@ -95,7 +98,7 @@ function collapse(closed = !strip.classList.contains('closed')) {
   toggle.setAttribute('aria-label', text);
   toggle.title = `${text} (G)`;
 }
-const STATE = { unread: ['', 'circle-dashed', 'Não lido'], check: ['doubt', 'triangle-alert', ''], done: ['done', 'check', 'Conferido'], unsupported: ['', 'ban', 'Sem suporte'] };
+const STATE = { unread: ['', 'circle-dashed', 'Não lido'], check: ['doubt', 'triangle-alert', ''], accepted: ['', 'check', 'Aceito sem conferir'], done: ['done', 'check', 'Conferido'], unsupported: ['', 'ban', 'Sem suporte'] };
 
 function paintThumb(image) {
   const thumb = items.querySelector(`[data-id="${image.id}"]`), [cls, ic, text] = STATE[image.status.state], n = image.status.doubts, full = text || `${n} para conferir`;
@@ -128,6 +131,23 @@ function showFolder() {
     pick: async () => { const got = await api.pickFolder(); if (got) setFolder(got); },
     open: async path => setFolder(await api.openFolder(path)),
     back: () => openImage(S.ref || S.folder.images[0]),
+  });
+}
+
+/** The open chart is saved and closed first: its file is about to change under it. */
+async function acceptAll() {
+  if (document.querySelector('dialog[open]')) return;
+  try { screen?.flush?.(); await settled(); } catch (error) { toast(errorText(error)); return; }
+  openBatch({
+    images: S.folder.images, errorText,
+    run: async (image, stacking) => {
+      if (S.work) { leave('batch'); S.work = null; await settled(); }
+      const got = await api.accept(image.id, stacking);
+      image.status = got.status;
+      paintThumb(image);
+      return got;
+    },
+    done: ran => { if (ran) openImage(S.ref || S.folder.images[0]); },
   });
 }
 
@@ -193,6 +213,7 @@ async function openSaved(panel, direct) {
   const mine = leave('loading'), again = () => openSaved(panel, direct), work = await guard(mine, () => api.load(S.ref.id, panel), again);
   if (stale(mine) || work === undefined) return;
   if (!work) { read(boxOf(panel)); return; } // the saved file was damaged and set aside
+  if (work.chart.kind === 'lines' && !work.order.length) work.order = depthOrder(toView(work.chart)); // read by “Validar todas”
   Object.assign(S, { panel, work, box: work.box, kind: work.chart.kind });
   if (direct) show3d(); else showCheck();
 }

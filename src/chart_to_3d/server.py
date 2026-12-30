@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from chart_to_3d.accept import Accepted, accept_image
 from chart_to_3d.export import build_html, crop_png
 from chart_to_3d.folder import ImageGone, ImageRef
 from chart_to_3d.imaging import UnreadableImage, load_image
@@ -66,6 +67,10 @@ class PanelsOut(BaseModel):
 class ReadIn(BaseModel):
     box: Box
     kind: Kind | None = None
+    stacking: Stacking | None = None
+
+
+class AcceptIn(BaseModel):
     stacking: Stacking | None = None
 
 
@@ -199,6 +204,11 @@ def create_app(settings: Settings) -> FastAPI:
             return _error(422, "bad_box")
         reading = read_marks(opened.pixels, opened.texts, body.box, body.marks)
         return ReadOut(panel_id=panel_id(body.box), reading=reading)
+
+    @app.post("/api/images/{image_id}/accept")
+    def accept(image_id: str, body: AcceptIn) -> Accepted:
+        """Read and accept every chart of an image without showing it."""
+        return accept_image(session.store, image_id, session.open(image_id), body.stacking)
 
     @app.get("/api/images/{image_id}/work")
     def works(image_id: str) -> list[str]:

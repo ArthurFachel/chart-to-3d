@@ -30,11 +30,8 @@ export async function createScene(host, { onPick, onStroke, onCamera, area, stil
   const RAMP = Array.from({ length: 17 }, (_, i) => cssVar(`--ramp-${String(i).padStart(2, '0')}`))
     .map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255));
   const mixed = new THREE.Color();
-  /** Color of a height from 0 to 1: the 17 stops of tokens.css, interpolated in sRGB. */
-  const ramp = (t, shade = 1) => {
-    const at = Math.min(1, Math.max(0, t)) * 16, i = Math.min(15, Math.floor(at)), f = at - i;
-    return mixed.setRGB(...RAMP[i].map((a, k) => (a + (RAMP[i + 1][k] - a) * f) * shade), THREE.SRGBColorSpace);
-  };
+  /** Color of a part at a height, darker on the sides. `state.paint` decides between chart colors and value colors. */
+  const tone = (r, c, y, shade = 1) => mixed.setRGB(...state.paint(r, c, y).map(v => v * shade), THREE.SRGBColorSpace);
 
   let L = null, state = null, frame, body, marks, inkGroup, caliperGroup, liveGroup;
   let walls = [], labels = [], targets = [], offset = [0, 0], tween = null, rising = 0;
@@ -197,7 +194,7 @@ export async function createScene(host, { onPick, onStroke, onCamera, area, stil
     if (!list.length) return;
     const quad = (n, corners, shade) => {
       const first = P.length / 3;
-      for (const [x, y, z] of corners) { P.push(x, y, z); ramp(y / L.H, shade).toArray(C, C.length); }
+      for (const [x, y, z] of corners) { P.push(x, y, z); tone(list[n].r, list[n].c, y, shade).toArray(C, C.length); }
       I.push(first, first + 1, first + 2, first, first + 2, first + 3);
       owner.push(n, n);
     };
@@ -221,7 +218,7 @@ export async function createScene(host, { onPick, onStroke, onCamera, area, stil
     });
     const mesh = new THREE.Mesh(geometry(P, I, C), new THREE.MeshBasicMaterial({ vertexColors: true, ...OFFSET }));
     mesh.userData.cell = hit => { const b = list[owner[hit.faceIndex]]; return [b.r, b.c]; };
-    g.add(mesh, lineSet(dark, '#000', 0.55), lineSet(warn, DOUBT, 1));
+    g.add(mesh, lineSet(dark, state.edge, 0.55), lineSet(warn, DOUBT, 1));
     targets.push(mesh);
   }
 
@@ -230,14 +227,14 @@ export async function createScene(host, { onPick, onStroke, onCamera, area, stil
     const s = surface(L, state.hidden), dense = L.X.length * L.Z.length > 400;
     if (s.positions.length) {
       const colors = [];
-      for (let i = 1; i < s.positions.length; i += 3) ramp(s.positions[i] / L.H).toArray(colors, colors.length);
+      for (let i = 1; i < s.positions.length; i += 3) tone(0, 0, s.positions[i]).toArray(colors, colors.length);
       const mesh = new THREE.Mesh(geometry(s.positions, s.indices, colors), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...OFFSET }));
       const nearest = (n, f, q) => { let b = 0; for (let i = 1; i < n; i++) if (Math.abs(f(i) - q) < Math.abs(f(b) - q)) b = i; return b; };
       mesh.userData.cell = hit => [nearest(L.Z.length, L.pz, hit.point.z), nearest(L.X.length, L.px, hit.point.x)];
       g.add(mesh);
       targets.push(mesh);
     }
-    g.add(lineSet(s.net, '#000', dense ? 0.3 : 0.5));
+    g.add(lineSet(s.net, state.edge, dense ? 0.3 : 0.5));
     if (!dense) addDots(g, s.dots, [5, 3]);
   }
   function addDots(g, positions, sizes) {
@@ -260,7 +257,7 @@ export async function createScene(host, { onPick, onStroke, onCamera, area, stil
     const P = [], C = [], I = [], caseP = [], caseI = [], dark = [], warn = [], dots = [];
     const quad = (A, J, colors, corners, tint) => {
       const first = A.length / 3;
-      corners.forEach((p, i) => { A.push(...p); if (colors) ramp(tint[i][0] / L.H, tint[i][1]).toArray(colors, colors.length); });
+      corners.forEach((p, i) => { A.push(...p); if (colors) tone(r, 0, ...tint[i]).toArray(colors, colors.length); });
       J.push(first, first + 1, first + 2, first, first + 2, first + 3);
     };
     const slab = (A, J, colors, q, w, up, down) => {
@@ -299,7 +296,7 @@ export async function createScene(host, { onPick, onStroke, onCamera, area, stil
       return [r, shown.reduce((b, i) => (Math.abs(L.lx(xs[i]) - hit.point.x) < Math.abs(L.lx(xs[b]) - hit.point.x) ? i : b), shown[0])];
     };
     g.add(mesh, new THREE.Mesh(geometry(caseP, caseI), new THREE.MeshBasicMaterial({ color: '#000', side: THREE.BackSide })));
-    g.add(lineSet(dark, '#000', 0.55), lineSet(warn, DOUBT, 1));
+    g.add(lineSet(dark, state.edge, 0.55), lineSet(warn, DOUBT, 1));
     targets.push(mesh);
     if (dots.length) addDots(g, dots, [6, 3.5]);
   }

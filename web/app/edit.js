@@ -80,7 +80,7 @@ export function setValue(work, r, c, v) {
   const cell = cellAt(work.chart, r, c), axis = work.chart.y_axis;
   if (!Number.isFinite(v) || (axis.log && v <= 0)) return false;
   if (cell.v === v && cell.edited) return true;
-  Object.assign(cell, { v, edited: true, doubts: [] });
+  Object.assign(cell, { v, edited: true, doubts: [], accepted: [] });
   markStale(work);
   return true;
 }
@@ -96,8 +96,17 @@ export function confirmValue(work, r, c) {
 }
 
 export function eraseValue(work, r, c) {
-  for (const cell of around(work, r, c)) Object.assign(cell, { v: null, edited: true, doubts: [] });
+  for (const cell of around(work, r, c)) Object.assign(cell, { v: null, edited: true, doubts: [], accepted: [] });
   markStale(work);
+}
+
+/** Bring back the doubts that were accepted without looking. */
+export function reviewAccepted(work) {
+  for (const cell of toView(work.chart).values.flat()) {
+    if (!cell.accepted?.length) continue;
+    cell.doubts = [...new Set([...cell.doubts, ...cell.accepted])];
+    cell.accepted = [];
+  }
 }
 
 /** Naming a row settles the doubt about its name when the names of the other direction were not in doubt too. */

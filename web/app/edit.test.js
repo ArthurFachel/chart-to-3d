@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { toView } from '../viewer/layout.js';
-import { addLine, addPoint, adjustAxis, cellAt, confirmValue, eraseValue, extremes, lineRows, newWork, removeLine, rename, setValue, toPixel, toValue } from './edit.js';
+import { addLine, addPoint, adjustAxis, cellAt, confirmValue, eraseValue, extremes, lineRows, newWork, removeLine, rename, reviewAccepted, setValue, toPixel, toValue } from './edit.js';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
 const axis = (anchors, more = {}) => ({ lo: 0, hi: 100, log: false, suffix: '', ticks: [0, 50, 100], label: '', anchors, ...more });
@@ -145,4 +145,12 @@ test('curves share a table only when they were read at the same x', () => {
 test('extremes skip empty points', () => {
   assert.deepEqual(extremes([3, null, 1, 7, 2].map(v => ({ v }))), [2, 3, 4]);
   assert.equal(extremes([{ v: null }]), null);
+});
+
+test('what was accepted without looking can be reviewed, except what was corrected since', () => {
+  const work = bars([[10], [20]]);
+  work.chart.values.forEach(row => { row[0].accepted = ['tiny_bar']; });
+  setValue(work, 0, 0, 11);
+  reviewAccepted(work);
+  assert.deepEqual(work.chart.values.map(r => [r[0].doubts, r[0].accepted]), [[[], []], [['tiny_bar'], []]]);
 });

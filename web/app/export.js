@@ -15,11 +15,12 @@ function download(blob, name) {
 
 /** `counts` are {hidden, doubts, stretches}. `make` has html(original) and png(), both giving a Blob. */
 export function openExport({ name, counts, make, toast, errorText }) {
-  const { hidden: n, doubts: d } = counts, noun = counts.stretches ? plural(d, 'trecho', 'trechos') : plural(d, 'valor', 'valores');
+  const { hidden: n, doubts: d, accepted: a } = counts, noun = counts.stretches ? plural(d, 'trecho', 'trechos') : plural(d, 'valor', 'valores');
   const radio = (value, title, text) => h('label', { class: 'radio' }, h('input', { type: 'radio', name: 'fmt', value, checked: value === 'html', autofocus: value === 'html', onchange: () => paint(true) }), h('b', {}, title), h('span', {}, text));
   const include = h('input', { type: 'checkbox', checked: true }), original = h('label', { class: 'tick', id: 'incOrig' }, include, h('span', {}, 'Incluir o recorte original da imagem'));
   const hiddenText = h('span'), hiddenNotice = h('div', { class: 'notice', id: 'hiddenNotice', hidden: !n }, icon('eye-off'), hiddenText);
   const doubtNotice = h('div', { class: 'notice doubt', id: 'doubtNotice', hidden: !d }, icon('triangle-alert'), h('span', {}, `${d} ${noun} ainda ${plural(d, 'não foi conferido e vai marcado', 'não foram conferidos e vão marcados')} no arquivo.`));
+  const blindNotice = h('div', { class: 'notice', id: 'blindNotice', hidden: !a }, icon('triangle-alert'), h('span', {}, `${a} ${plural(a, 'valor foi aceito', 'valores foram aceitos')} sem conferir. Quem abrir o HTML só vê isso ao clicar no valor.`));
   const file = h('input', { class: 'field', id: 'fname', spellcheck: 'false' }), label = h('span');
   const go = h('button', { class: 'btn primary', id: 'download' }, icon('download'), label), error = h('p', { class: 'field-error', role: 'alert', hidden: true }, icon('triangle-alert'), h('span'));
   const close = () => dialog.close();
@@ -28,7 +29,7 @@ export function openExport({ name, counts, make, toast, errorText }) {
     h('header', {}, h('h2', { id: 'exportH' }, 'Exportar gráfico'), h('button', { type: 'button', class: 'btn quiet square', 'aria-label': 'Fechar', onclick: close }, icon('x'))),
     h('div', { class: 'body' }, h('fieldset', { 'aria-label': 'Formato' },
       radio('html', 'HTML interativo', 'Para abrir no PC, sem internet e sem instalar nada. Dá para girar, isolar e ver os valores.'),
-      radio('png', 'Imagem PNG', 'A vista atual, com título, eixos e escala. Boa para ver no celular.')), original, hiddenNotice, doubtNotice,
+      radio('png', 'Imagem PNG', 'A vista atual, com título, eixos e escala. Boa para ver no celular.')), original, hiddenNotice, doubtNotice, blindNotice,
     h('div', {}, h('label', { for: 'fname' }, 'Nome do arquivo'), file), error),
     h('footer', {}, h('button', { type: 'button', class: 'btn quiet', onclick: close }, 'Cancelar'), go)));
 

@@ -99,8 +99,11 @@ a { color: inherit; }
 
 .swatch { display: inline-block; width: 8px; height: 8px; margin-left: 4px; border: 1px solid var(--line-strong); }
 .row .swatch { flex: none; margin: 0 7px 0 0; }
-.stale { position: absolute; left: 50%; top: 104px; z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-2); padding: 4px 4px 4px var(--s-3); border-radius: var(--r-2); background: var(--panel); white-space: nowrap; }
-.stale .icon { color: var(--doubt); }
+.warnings { position: absolute; left: 50%; top: 104px; z-index: 3; transform: translateX(-50%); display: grid; justify-items: center; gap: var(--s-2); width: max-content; max-width: min(620px, 50vw); }
+#s3d .warnings { pointer-events: none; } .warnings > * { pointer-events: auto; }
+.stale { display: flex; align-items: center; gap: var(--s-2); padding: 4px 4px 4px var(--s-3); border-radius: var(--r-2); background: var(--panel); }
+.stale .btn { flex: none; height: var(--control-small); }
+.stale > .icon { flex: none; color: var(--doubt); }
 
 /* ---------- Diálogos e avisos ---------- */
 dialog { width: 560px; max-width: calc(100vw - 32px); padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-3); background: var(--panel); color: var(--text); }

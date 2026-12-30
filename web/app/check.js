@@ -1,10 +1,10 @@
 /* Checking and correcting a reading: the image on the left, the values on the right. */
 
-import { h } from '../viewer/dom.js';
+import { h, plural } from '../viewer/dom.js';
 import { decimals, doubtList, doubtText, formatValue, formatX, labelText, numberText, parseNumber, sourceText, stretch } from '../viewer/format.js';
 import { icon } from '../viewer/icons.js';
 import { toView, valueRange } from '../viewer/layout.js';
-import { addLine, addPoint, adjustAxis, canAdjust, confirmValue, eraseValue, extremes, lineRows, removeLine, rename, setValue, usableAxis } from './edit.js';
+import { addLine, addPoint, adjustAxis, canAdjust, confirmValue, eraseValue, extremes, lineRows, removeLine, rename, reviewAccepted, setValue, usableAxis } from './edit.js';
 import { mountManual } from './manual.js';
 import { createSheet, paintBoxes, paintCurves, paintRulers } from './sheet.js';
 
@@ -185,11 +185,13 @@ export function mountCheck(root, item, on, start = {}) {
       const [n, r] = b.dataset.stat.split('-').map(Number), q = extremes(view.values[r]), span = view.x[r].at(-1) - view.x[r][0];
       b.replaceChildren(...(q ? [h('span', { class: 'muted small' }, `em ${formatX(view.x[r][q[n]], span)} `), numberText(view, view.values[r][q[n]], dec)] : ['vazio']));
     }
+    const blind = view.values.flat().filter(c => c.accepted?.length).length;
     const n = doubtList(view).length, long = lines() && view.markers.every(m => !m), noun = long ? ['trecho', 'trechos'] : ['valor', 'valores'];
     $.doubts.className = `doubts${n ? '' : ' none'}`;
     $.doubts.replaceChildren(...(n
       ? [icon('triangle-alert'), h('span', {}, `${n} ${noun[n > 1 ? 1 : 0]} para conferir`), button({ id: 'nextDoubt', title: 'Próxima dúvida (N)', onclick: () => act.next() }, n > 1 ? 'Ver próximo' : `Ver ${noun[0]}`)]
-      : [icon('check'), h('span', {}, 'Nada para conferir')]));
+      : blind ? [icon('check'), h('span', {}, `${blind} ${plural(blind, 'valor aceito', 'valores aceitos')} sem conferir`), button({ id: 'review', onclick: () => { reviewAccepted(work); changed(); sync(); sheet.repaint(); act.next(); } }, 'Rever')]
+        : [icon('check'), h('span', {}, 'Nada para conferir')]));
     if (!typing || !$.inspect.contains(typing)) inspect();
   }
 

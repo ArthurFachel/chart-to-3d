@@ -9,7 +9,7 @@ Transforma imagens de gráficos (barras, matrizes e linhas) em gráficos 3D para
 1. Abre uma pasta de imagens PNG e JPG e acha os gráficos de cada uma.
 2. Lê nomes e valores da própria imagem.
 3. Mostra a leitura sobre o gráfico original, para você corrigir. O que ele não leu com certeza fica em amarelo.
-4. Abre em 3D. Dá para passar item por item, isolar, ocultar e desenhar por cima.
+4. Abre em 3D com as cores do gráfico original, e avisa quando elas são difíceis de distinguir. Dá para passar item por item, isolar, ocultar e desenhar por cima.
 5. Exporta um HTML interativo, que abre em outro PC sem instalar nada, ou uma imagem PNG.
 
 As imagens da pasta nunca são alteradas. Correções e desenhos ficam em `%LOCALAPPDATA%\chart-to-3d`.
@@ -29,6 +29,8 @@ O instalador cria um atalho na área de trabalho. Só a instalação usa a inter
 ## Usar
 
 Abra pelo atalho ou com `.venv\Scripts\python -m chart_to_3d`. O programa abre no navegador e se fecha sozinho uns 30 segundos depois que você fecha a aba. Aperte `?` para ver os atalhos de teclado.
+
+Para não conferir imagem por imagem, use **Validar todas**: o programa lê a pasta inteira e aceita tudo, inclusive o que não leu com certeza. Nesse caso pode haver número errado sem aviso. Suas correções são mantidas, e **Valores > Rever** traz as dúvidas de volta.
 
 Se a leitura falhar, use **Marcar à mão**: dois pontos do eixo e um clique por valor.
 

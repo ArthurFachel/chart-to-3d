@@ -31,6 +31,7 @@ export const api = {
   read: (id, box, kind, stacking) => call('POST', `${image(id)}/read`, { box, kind, stacking }),
   manual: (id, box, marks) => call('POST', `${image(id)}/manual`, { box, marks }),
   exported: (id, panel, original) => call('GET', `${image(id)}/export/${panel}?original=${original}`, undefined, {}, 'blob'),
+  accept: (id, stacking) => call('POST', `${image(id)}/accept`, { stacking }),
   works: id => call('GET', `${image(id)}/work`),
   load: (id, panel) => call('GET', `${image(id)}/work/${panel}`),
   save: (id, panel, work, leaving) => call('PUT', `${image(id)}/work/${panel}`, work, { keepalive: !!leaving }),

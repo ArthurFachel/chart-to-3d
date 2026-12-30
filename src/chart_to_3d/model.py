@@ -34,6 +34,8 @@ class Value(BaseModel):
     v: float | None
     source: Source
     doubts: list[Doubt] = []
+    accepted: list[Doubt] = []
+    """Doubts the user accepted without looking. Kept apart so that they can be reviewed later."""
     edited: bool = False
     box: Box | None = None
 
@@ -70,6 +72,8 @@ class Chart(BaseModel):
     rows: list[str] = []
     cols: list[str] = []
     colors: list[str] = []
+    ramp: list[str] = []
+    """Matrix: the colors of the image in even steps, from the low to the high end of `y_axis`."""
     values: list[list[Value]] = []
     curves: list[Curve] = []
     horizontal: bool = False

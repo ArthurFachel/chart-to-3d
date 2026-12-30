@@ -54,12 +54,16 @@ class Work(BaseModel):
     stale_strokes: bool = False
     camera: Camera | None = None
     shape: Literal["surface", "blocks"] = "surface"
+    colors: Literal["chart", "value"] = "chart"
+    """3D colors: those of the original image, or one scale by value."""
+    colors_seen: bool = False
+    """The user closed the warning about colors that are hard to tell apart."""
     order: list[int] = []
     """Curves from back to front, fixed at the first reading so that an edit does not reorder them."""
 
 
 class Status(BaseModel):
-    state: Literal["unread", "check", "done", "unsupported"]
+    state: Literal["unread", "check", "accepted", "done", "unsupported"]
     doubts: int = 0
 
 
@@ -138,7 +142,10 @@ class Store:
         charts = [w.chart for w in works if w]
         if charts:
             doubts = sum(count_doubts(c) for c in charts)
-            return Status(state="check" if doubts else "done", doubts=doubts)
+            if doubts:
+                return Status(state="check", doubts=doubts)
+            blind = any(v.accepted for c in charts for v in c.all_values())
+            return Status(state="accepted" if blind else "done")
         return Status(state="unsupported" if (folder / "unsupported").exists() else "unread")
 
     @property

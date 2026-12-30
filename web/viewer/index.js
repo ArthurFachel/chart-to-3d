@@ -1,5 +1,6 @@
 /* The 3D viewer: the same code runs in the program and in the exported file. */
 
+import { TOO_DARK, colorProblems, contrast, hasChartColors, painter, rgb } from './colors.js';
 import { cropSvg, h, plural, s, typing } from './dom.js';
 import { decimals, doubtList, doubtText, formatValue, formatX, labelText, sourceText, stretch, tickText } from './format.js';
 import { icon, installIcons } from './icons.js';
@@ -29,6 +30,8 @@ export async function mountViewer(root, data, opts = {}) {
     strokes: structuredClone(data.strokes || {}),
     stale: !!data.stale_strokes,
     shape: data.shape || 'surface',
+    colors: hasChartColors(view) ? data.colors || 'chart' : 'value',
+    colorsSeen: !!data.colors_seen,
     axis: 'r', draw: false, original: false, pick: null,
   };
   const strokeKey = () => (matrix ? st.shape : lines ? 'lines' : 'bars');
@@ -44,11 +47,16 @@ export async function mountViewer(root, data, opts = {}) {
   $.turn = button({ id: 'modeTurn', title: 'Girar (D alterna)', onclick: () => act.draw(false) }, icon('rotate-3d'), wide('Girar'));
   $.pencil = button({ id: 'modeDraw', class: 'btn hand', title: 'Desenhar (D)', onclick: () => act.draw(true) }, icon('pencil'), wide('Desenhar'));
   $.originalBtn = button({ id: 'origBtn', title: 'Ver original (O)', onclick: () => act.original() }, icon('image'), wide('Original'));
+  $.colors = button({ id: 'colorsBtn', disabled: !hasChartColors(view), title: hasChartColors(view) ? 'Cores do gráfico original ou por valor (P)' : 'Restaure a leitura para pegar as cores do gráfico', onclick: () => act.colors() }, icon('palette'), wide('Cores do gráfico'));
   $.undo = button({ id: 'undo', class: 'btn quiet', onclick: () => act.undo() }, icon('undo-2'), 'Desfazer');
   $.clear = button({ id: 'clear', class: 'btn quiet', onclick: () => act.clear() }, icon('trash-2'), 'Limpar');
   $.drawbar = h('div', { class: 'drawbar', id: 'drawbar', hidden: true }, h('i', { class: 'ink' }), h('span', {}, 'Arraste sobre o gráfico. Segure Espaço para girar.'), $.undo, $.clear);
   $.stale = h('div', { class: 'stale', role: 'status', hidden: true }, icon('triangle-alert'), h('span', {}, STALE),
     button({ class: 'btn quiet square', 'aria-label': 'Fechar aviso', onclick: () => { st.stale = false; paint(); save(); } }, icon('x')));
+  const trouble = colorProblems(view);
+  $.trouble = h('div', { class: 'stale', id: 'colorWarning', role: 'status', hidden: true }, icon('triangle-alert'), h('span', {}, trouble.join(' ')),
+    button({ class: 'btn', id: 'useValueColors', onclick: () => act.colors('value') }, 'Usar cores por valor'),
+    button({ class: 'btn quiet square', 'aria-label': 'Fechar aviso de cores', onclick: () => { st.colorsSeen = true; paint(); save(); } }, icon('x')));
   $.rows = button({ data: { axis: 'r' }, onclick: () => { st.axis = 'r'; paint(); } });
   $.cols = button({ data: { axis: 'c' }, hidden: lines, onclick: () => { st.axis = 'c'; paint(); } });
   $.all = button({ id: 'all', title: 'Mostrar todas (T)', onclick: () => act.all() }, 'Todas');
@@ -67,12 +75,13 @@ export async function mountViewer(root, data, opts = {}) {
       h('div', { class: 'title' }, h('h1', { id: 't3d', title }, title), caption, readOnly && h('span', {}, 'Feito com chart-to-3d')),
       matrix && seg('Forma', $.surface, $.blocks),
       !readOnly && seg('Modo do mouse', $.turn, $.pencil),
+      $.colors,
       data.original && $.originalBtn,
       button({ id: 'center', title: 'Centralizar (C)', onclick: () => scene.fit() }, icon('locate-fixed'), wide('Centralizar')),
       opts.onCheck && button({ id: 'toCheck', title: 'Conferir valores', onclick: () => opts.onCheck() }, icon('list'), wide('Valores')),
       opts.onExport && button({ id: 'exportBtn', class: 'btn primary', title: 'Exportar (E)', onclick: () => opts.onExport() }, icon('download'), 'Exportar'),
       button({ id: 'keysBtn', class: 'btn quiet square', 'aria-label': 'Atalhos de teclado', title: 'Atalhos (?)', onclick: () => $.keys.showModal() }, icon('keyboard'))),
-    $.drawbar, $.stale,
+    $.drawbar, h('div', { class: 'warnings' }, $.stale, $.trouble),
     h('aside', { class: 'features', 'aria-label': 'Itens do gráfico' },
       h('div', { class: `seg ${lines ? 'single' : ''}`, role: 'group', 'aria-label': 'Lista' }, $.rows, $.cols),
       h('div', { class: 'stepper' },
@@ -80,7 +89,7 @@ export async function mountViewer(root, data, opts = {}) {
         button({ id: 'next', class: 'btn square', 'aria-label': 'Próxima', title: 'Próxima (K)', onclick: () => act.step(1) }, icon('chevron-right')), $.all),
       $.count, $.list),
     h('div', { class: 'right' }, $.pick, $.original,
-      h('div', { class: 'scale', 'aria-hidden': 'true' }, view.log && h('span', { class: 'log' }, 'escala log'), h('div', { class: 'ticks' }, ticks), h('div', { class: 'bar' }, $.notch))),
+      h('div', { class: 'scale', 'aria-hidden': 'true' }, view.log && h('span', { class: 'log' }, 'escala log'), h('div', { class: 'ticks' }, ticks), ($.bar = h('div', { class: 'bar' }, $.notch)))),
     readOnly && h('p', { class: 'viewer-hint' }, 'Arraste para girar, role para aproximar e clique em um valor para ver o número.'));
   root.append($.host, screen, $.keys);
 
@@ -110,15 +119,22 @@ export async function mountViewer(root, data, opts = {}) {
   const order = axis => (lines ? layout.order : names(axis).map((_, i) => i));
   const hiddenCount = () => ['r', 'c'].reduce((n, a) => n + names(a).filter((_, i) => !seen(a, i)).length, 0) + st.hidden.cells.length;
 
+  /** 17 colors for the scale. When the color says which series it is, the scale only shows heights, so it is gray. */
+  function scaleStops() {
+    if (st.colors === 'chart' && !matrix) return Array(17).fill([0.42, 0.47, 0.52]);
+    const color = painter(view, layout, st.colors, scene.ramp);
+    return Array.from({ length: 17 }, (_, i) => color(0, 0, i / 16 * layout.H));
+  }
   function build() {
-    scene.build({ hidden: st.hidden, shape: st.shape, strokes: strokes(), doubts });
+    const own = st.colors === 'chart' && !matrix && view.colors.some(c => contrast(rgb(c)) < TOO_DARK);
+    scene.build({ paint: painter(view, layout, st.colors, scene.ramp), edge: own ? '#8794a1' : '#000', hidden: st.hidden, shape: st.shape, strokes: strokes(), doubts });
   }
   function row(i) {
     const axis = st.axis, name = names(axis)[i] || (lines ? 'curva sem nome' : 'sem nome'), on = seen(axis, i), solo = st.hidden.solo?.[0] === axis && st.hidden.solo[1] === i;
     const doubted = doubts.some(d => d[axis === 'r' ? 0 : 1] === i);
     return h('li', { class: `row ${on ? '' : 'off'} ${solo ? 'solo' : ''}` },
       h('button', { type: 'button', class: 'label', data: { i }, title: name, 'aria-pressed': String(solo), 'aria-label': `Isolar ${name}`, onclick: () => act.isolate(i) },
-        lines && h('i', { class: 'swatch', style: { background: view.colors[i] } }), name),
+        (lines || (!matrix && axis === 'c' && st.colors === 'chart')) && h('i', { class: 'swatch', style: { background: view.colors[i] } }), name),
       doubted && icon('triangle-alert', 'warn'),
       h('button', { type: 'button', class: 'eye', data: { eye: i }, title: on ? 'Ocultar' : 'Mostrar', 'aria-label': `${on ? 'Ocultar' : 'Mostrar'} ${name}`, onclick: () => act.toggle(i) }, icon(on ? 'eye' : 'eye-off')));
   }
@@ -130,7 +146,9 @@ export async function mountViewer(root, data, opts = {}) {
     const press = (el, on) => el.setAttribute('aria-pressed', String(!!on));
     press($.rows, st.axis === 'r'); press($.cols, st.axis === 'c');
     press($.surface, st.shape === 'surface'); press($.blocks, st.shape === 'blocks');
-    press($.turn, !st.draw); press($.pencil, st.draw); press($.originalBtn, st.original);
+    press($.turn, !st.draw); press($.pencil, st.draw); press($.originalBtn, st.original); press($.colors, st.colors === 'chart');
+    $.trouble.hidden = !trouble.length || st.colors !== 'chart' || st.colorsSeen;
+    $.bar.style.background = `linear-gradient(to top, ${scaleStops().map(c => `rgb(${c.map(v => Math.round(v * 255))})`)})`;
     $.drawbar.hidden = !st.draw;
     $.original.hidden = !st.original;
     document.body.classList.toggle('drawing', st.draw);
@@ -171,7 +189,7 @@ export async function mountViewer(root, data, opts = {}) {
   /* ---------- Saving ---------- */
   let timer = 0;
   const work = () => ({
-    hidden: structuredClone(st.hidden), strokes: structuredClone(st.strokes), stale_strokes: st.stale, shape: st.shape, camera: scene.camera(), order: layout.order || [],
+    hidden: structuredClone(st.hidden), strokes: structuredClone(st.strokes), stale_strokes: st.stale, shape: st.shape, colors: st.colors, colors_seen: st.colorsSeen, camera: scene.camera(), order: layout.order || [],
   });
   function flush() {
     if (!timer) return;
@@ -214,6 +232,11 @@ export async function mountViewer(root, data, opts = {}) {
     shape(name) {
       if (!matrix) return;
       st.shape = name || (st.shape === 'surface' ? 'blocks' : 'surface');
+      refresh();
+    },
+    colors(name) {
+      if (!hasChartColors(view)) return;
+      st.colors = name || (st.colors === 'chart' ? 'value' : 'chart');
       refresh();
     },
     draw(on = !st.draw) {
@@ -270,7 +293,7 @@ export async function mountViewer(root, data, opts = {}) {
 
   /* ---------- Keyboard ---------- */
   const KEYS = {
-    j: () => act.step(-1), k: () => act.step(1), t: () => act.all(), v: () => act.shape(), d: () => act.draw(), o: () => act.original(), c: () => scene.fit(), h: () => act.hide(),
+    j: () => act.step(-1), k: () => act.step(1), t: () => act.all(), v: () => act.shape(), d: () => act.draw(), o: () => act.original(), p: () => act.colors(), c: () => scene.fit(), h: () => act.hide(),
     e: () => opts.onExport?.(), '+': () => scene.dolly(0.88), '=': () => scene.dolly(0.88), '-': () => scene.dolly(1.14), '?': () => $.keys.showModal(),
     escape: () => { if (st.draw) act.draw(false); else { st.pick = null; paintPick(); } },
   };
@@ -305,12 +328,12 @@ export async function mountViewer(root, data, opts = {}) {
       else act.shape(mode);
     },
     toPNG: () => scene.capture({ l: 92, r: 104, t: 60, b: 26 }, (canvas, ratio) => composePng(canvas, ratio, {
-      title, ramp: scene.ramp, log: view.log,
+      title, ramp: scaleStops(), log: view.log,
       ticks: layout.range.ticks.map(t => [layout.frac(t), tickText(view, t)]),
       note: [hiddenCount() && `${hiddenCount()} ${plural(hiddenCount(), 'item oculto', 'itens ocultos')}`, doubts.length && `${doubts.length} para conferir`].filter(Boolean).join(', '),
     })),
     work, flush,
-    counts: () => ({ hidden: hiddenCount(), doubts: doubts.length, stretches: lines && doubts.some(([r, c]) => stretch(view, r, c)[1] > c) }),
+    counts: () => ({ hidden: hiddenCount(), doubts: doubts.length, accepted: view.values.flat().filter(c => c.accepted?.length).length, stretches: lines && doubts.some(([r, c]) => stretch(view, r, c)[1] > c) }),
     screenOf: scene.screenOf,
     frames: scene.frames,
     destroy() {
@@ -328,7 +351,7 @@ export async function mountViewer(root, data, opts = {}) {
 export function keysDialog(readOnly) {
   const all = [
     [['J', 'K'], 'Anterior, próxima'], [['T'], 'Mostrar todas'], [['←', '→', '↑', '↓'], 'Mudar o valor selecionado'], [['Shift + setas'], 'Girar'],
-    [['+', '-'], 'Aproximar, afastar'], [['H'], 'Ocultar barra, bloco ou curva'], [['V'], 'Superfície ou blocos'], [['O'], 'Ver original'], [['C'], 'Centralizar'],
+    [['+', '-'], 'Aproximar, afastar'], [['H'], 'Ocultar barra, bloco ou curva'], [['V'], 'Superfície ou blocos'], [['O'], 'Ver original'], [['P'], 'Cores do gráfico ou por valor'], [['C'], 'Centralizar'],
     [['Home', 'End'], 'Primeiro, último ponto da curva'], [['Esc'], 'Fechar ou desmarcar'], [['?'], 'Esta lista'],
   ];
   const app = [

@@ -164,3 +164,58 @@ def test_every_kind_opens(page: Page, tmp_path: Path, name: str, panel: int, req
     folder = request.config.getoption("--shots")
     if folder:
         page.screenshot(path=f"{folder}/{name}.png")
+
+
+def _color_count(page: Page, color: str) -> int:
+    """How many pixels of the drawing have exactly this color."""
+    return page.evaluate(
+        """async hex => {
+            const image = await createImageBitmap(await v.toPNG());
+            const canvas = new OffscreenCanvas(image.width, image.height), g = canvas.getContext('2d');
+            g.drawImage(image, 0, 0);
+            const d = g.getImageData(0, 0, canvas.width, canvas.height).data;
+            const want = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (want.every((w, k) => Math.abs(d[i + k] - w) < 3)) n++;
+            return n;
+        }""",
+        color,
+    )
+
+
+def test_bars_and_curves_have_the_colors_of_the_image(page: Page, tmp_path: Path, request) -> None:
+    for name, panel in (("countries", 0), ("countries", 1)):
+        chart = read(name, panel)
+        show(page, tmp_path, chart)
+        expect(page.locator("#colorWarning")).to_be_hidden()
+        colors = chart.colors or [c.color for c in chart.curves]
+        assert all(_color_count(page, c) > 50 for c in colors)
+        folder = request.config.getoption("--shots")
+        if folder:
+            page.screenshot(path=f"{folder}/colors-{panel}.png")
+        page.locator("#colorsBtn").click()
+        page.wait_for_function("saved.at(-1)?.colors === 'value'")
+        assert sum(_color_count(page, c) > 50 for c in colors) == 0
+
+
+def test_alike_colors_raise_a_warning_that_can_be_settled(page: Page, tmp_path: Path, request) -> None:
+    chart = read("countries", 0).model_copy(update={"colors": ["#1f77b4", "#2a7fbd", "#000000"]})
+    show(page, tmp_path, chart)
+    warning = page.locator("#colorWarning")
+    expect(warning).to_contain_text("“2015-2019” e “2020-2022” têm cores parecidas e podem confundir.")
+    expect(warning).to_contain_text("“2023-2026” quase some no fundo preto.")
+    folder = request.config.getoption("--shots")
+    if folder:
+        page.screenshot(path=f"{folder}/colors-warning.png")
+    page.locator("#useValueColors").click()
+    expect(warning).to_be_hidden()
+    expect(page.locator("#colorsBtn")).to_have_attribute("aria-pressed", "false")
+    show(page, tmp_path, chart, colors_seen=True)
+    expect(warning).to_be_hidden()
+
+
+def test_old_matrix_without_colors_still_opens(page: Page, tmp_path: Path) -> None:
+    show(page, tmp_path, read("benchmarks", 0).model_copy(update={"ramp": []}))
+    expect(page.locator("#colorsBtn")).to_be_disabled()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#pick .val")).not_to_be_empty()

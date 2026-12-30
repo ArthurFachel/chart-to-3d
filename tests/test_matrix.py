@@ -98,3 +98,10 @@ def test_smooth_image_is_not_read_as_cells(tmp_path) -> None:
     fig.savefig(tmp_path / "c.png")
     plt.close(fig)
     assert read_file(tmp_path / "c.png") == Failed(reason="no_cells", kind="matrix")
+
+
+def test_the_colors_of_the_scale_are_kept() -> None:
+    viridis = plt.get_cmap("viridis")
+    for step, got in enumerate(read("matrix_plain", 0).ramp):
+        want = np.array(viridis(step / 16)[:3]) * 255
+        assert np.abs([int(got[i : i + 2], 16) for i in (1, 3, 5)] - want).max() <= 6

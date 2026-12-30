@@ -356,3 +356,49 @@ def test_deleted_image_and_closed_program(page: Page, start: Open, folder: Path)
     page.reload()
     page.locator("#toCheck").click()
     expect(cell(page, 0, 0)).to_have_value("9")
+
+
+def test_accept_every_image_without_looking(start: Open, folder: Path, request) -> None:
+    page = start("countries", "growth", "scatter", "subareas")
+    crop(page, 0)
+    cell(page, 0, 0).fill("7")
+    (folder / "copy-broken.png").write_bytes(b"not an image")
+    page.reload()
+    page.locator("#acceptAll").click()
+    shot(page, request, "batch-ask")
+    page.locator("#batchGo").click()
+    expect(page.locator("#batchResult")).to_have_text(
+        "4 gráficos validados em 5 de 5 imagens.", timeout=60000
+    )
+    left = page.locator(".batch-list")
+    expect(left).to_contain_text("1-growth.png: falta dizer se as barras se somam (1)")
+    expect(left).to_contain_text("2-scatter.png: tipo sem suporte (1)")
+    expect(left).to_contain_text("copy-broken.png: Este arquivo não abre como imagem.")
+    shot(page, request, "batch-end")
+    page.locator("#batchClose").click()
+    expect(page.locator("#count")).to_have_text("Mostrando 8 de 8")
+    page.locator("#toCheck").click()
+    expect(cell(page, 0, 0)).to_have_value("7")  # the correction is still there
+
+    expect(thumb(page, 3)).to_have_attribute("title", re.compile("Aceito sem conferir"))
+    thumb(page, 3).click()
+    page.locator("#toCheck").click()
+    expect(page.locator("#doubtBar")).to_contain_text("aceitos sem conferir")
+    shot(page, request, "batch-review")
+    page.locator("#review").click()
+    expect(page.locator("#doubtBar")).to_contain_text("para conferir")
+    expect(thumb(page, 3)).to_have_attribute("title", re.compile("para conferir"))
+
+
+def test_accepting_can_be_cancelled_or_stopped(start: Open) -> None:
+    page = start("countries", "subareas", "benchmarks")
+    crop(page, 0)
+    page.locator("#acceptAll").click()
+    page.locator("#batchCancel").click()
+    expect(cell(page, 0, 2)).to_have_value("52,8")  # nothing happened to the open chart
+    page.route("**/accept", lambda route: (page.wait_for_timeout(400), route.continue_()))
+    page.locator("#acceptAll").click()
+    page.locator("#batchGo").click()
+    page.locator("#batchStop").click()
+    expect(page.locator("#batchDlg h2")).to_have_text("Validação interrompida", timeout=30000)
+    expect(thumb(page, 2)).to_have_attribute("title", re.compile("Não lido"))

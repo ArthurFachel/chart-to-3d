@@ -164,6 +164,10 @@ tbody.stats tr:first-child > * { border-top: 1px solid var(--line); }
 .panel .foot .primary { margin-left: auto; }
 
 /* ---------- O que o protótipo não tinha ---------- */
+#acceptAll { align-self: center; } #strip.closed #acceptAll { height: 28px; }
+.doubts.none .btn { background: var(--raised-hover); color: var(--text); }
+.batch-list { display: grid; gap: 4px; max-height: 180px; overflow: auto; } .batch-list b { font-weight: var(--fw-bold); }
+.batch .progress { margin: 0; } .batch label { display: block; margin-bottom: var(--s-2); }
 .row-actions { display: flex; gap: var(--s-2); }
 .empty-grid { position: absolute; right: 0; top: 50%; width: 56%; max-height: 92%; transform: translateY(-50%); }
 .empty-grid path { fill: none; stroke: #fff; stroke-opacity: .16; vector-effect: non-scaling-stroke; }

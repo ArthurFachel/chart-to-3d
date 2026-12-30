@@ -19,6 +19,8 @@ export function toView(chart) {
     xLog: !!chart.x_axis?.log,
     xTicks: chart.x_axis?.ticks || [],
     axisLow: chart.y_axis.lo,
+    ramp: chart.ramp || [],
+    rampEnds: [chart.y_axis.lo, chart.y_axis.hi],
   };
 }
 

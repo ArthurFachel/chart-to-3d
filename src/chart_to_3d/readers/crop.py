@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from chart_to_3d.imaging import color_to_lab, distance, lab_to_hex, page_color, to_lab
 from chart_to_3d.legend import clip
 from chart_to_3d.manual import BarMarks, LineMarks, MatrixMarks, chart_from_marks
 from chart_to_3d.model import Axis, Box, Chart, Failed, Kind, NeedsStacking, Reading, Stacking
@@ -72,12 +73,42 @@ def read_crop(
     return _shift(reading, dx, dy) if isinstance(reading, Chart) else reading
 
 
+def _color_at(img: np.ndarray, spots: list[tuple[float, float]], page: np.ndarray) -> str | None:
+    """The color drawn at the clicks: near each one, the pixel least like the page. None on bare page."""
+    found = []
+    for x, y in spots:
+        x0, y0, x1, y1 = clip((x - 2, y - 2, x + 3, y + 3), img.shape)
+        near = to_lab(img[y0:y1, x0:x1]).reshape(-1, 3)
+        if len(near):
+            found.append(near[distance(near, page).argmax()])
+    color = np.median(found, axis=0) if found else page
+    return lab_to_hex(color) if distance(color, page) > 12 else None
+
+
+def _with_image_colors(img: np.ndarray, marks: BarMarks | LineMarks) -> BarMarks | LineMarks:
+    page = color_to_lab(page_color(img))
+    if isinstance(marks, LineMarks):
+        curves = [
+            c.model_copy(update={"color": _color_at(img, c.points, page) or c.color}) for c in marks.curves
+        ]
+        return marks.model_copy(update={"curves": curves})
+    zero = marks.axis.scale().to_px(0) if not marks.axis.log else marks.axis.points[0][0]
+    inside = [  # a few pixels from the end of the bar towards its foot
+        (x + 5 * np.sign(zero - x), y) if marks.horizontal else (x, y + 5 * np.sign(zero - y))
+        for x, y in marks.tops
+    ]
+    n = len(marks.cols)
+    given = marks.colors if len(marks.colors) == n else ["#5c8aa6"] * n
+    colors = [_color_at(img, inside[j::n], page) or given[j] for j in range(n)]
+    return marks.model_copy(update={"colors": colors})
+
+
 def read_marks(
     img: np.ndarray, texts: list[TextBox], box: Box, marks: BarMarks | MatrixMarks | LineMarks
 ) -> Reading:
     """A chart from what the user marked by hand."""
     if not isinstance(marks, MatrixMarks):
-        return chart_from_marks(marks)
+        return chart_from_marks(_with_image_colors(img, marks))
     x0, y0, x1, y1 = marks.grid
     plot = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
     height, width = img.shape[:2]
