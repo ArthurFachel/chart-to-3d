@@ -392,6 +392,24 @@ def _whole(xs: list[float]) -> list[float]:
     return nearest if close and len(set(nearest)) == len(xs) else xs
 
 
+def _trim_caps(spots: list[Spot], ticks: list[float], width: float) -> list[Spot]:
+    """Line caps reach past the first and last value: a curve from 0 would seem to start at -5.
+
+    Drop what lies beyond a tick this close, so the end is the height measured at the tick itself.
+    """
+    for end in (0, -1):
+        if len(spots) < 3 or not ticks:
+            break
+        tick = min(ticks, key=lambda t: abs(t - spots[end].x))
+        if abs(tick - spots[end].x) > width / 2 + 1.5:
+            continue
+        inside = [s for s in spots if (s.x >= tick - 0.5 if end == 0 else s.x <= tick + 0.5)]
+        if len(inside) >= 2 and abs(inside[end].x - tick) <= 1 and inside[end].y is not None:
+            spots = inside
+            spots[end].x = tick
+    return spots
+
+
 def _second_axis(img: np.ndarray, panel: Panel, texts: list[TextBox], cfg: ReadingSettings) -> bool:
     return read_axis(img, panel.plot, texts, "right", cfg, panel.box) is not None
 
@@ -432,6 +450,7 @@ def read_lines(
 
     twins = _twins(series, cfg)
     markers = _marker_columns(ink)
+    x_ticks = [x_axis.scale.to_px(v) - left for v in x_axis.axis.ticks]
     traces: dict[int, tuple[list[np.ndarray], list[np.ndarray]]] = {}
     curves = []
     for i, s in enumerate(series):
@@ -442,9 +461,8 @@ def read_lines(
         else:
             if ink_of not in traces:
                 traces[ink_of] = _trace(ink, ink_of, count)
-            spots = _thin_out(
-                _fill(*(part[rank] for part in traces[ink_of]), ink, ink_of), cfg.max_curve_points
-            )
+            spots = _fill(*(part[rank] for part in traces[ink_of]), ink, ink_of)
+            spots = _thin_out(_trim_caps(spots, x_ticks, ink.width), cfg.max_curve_points)
         if not any(p.y is not None for p in spots):
             continue
         doubts: list[Doubt] = [] if s.score >= cfg.min_text_score else ["name_ocr"]

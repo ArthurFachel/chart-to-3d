@@ -111,6 +111,10 @@ def test_curve_behind_the_legend_keeps_its_name(tmp_path) -> None:
     assert [c.name for c in _draw(tmp_path, paint).curves] == ["falling", "flat"]
 
 
+def test_curve_starts_at_the_tick_not_at_its_line_cap() -> None:
+    assert [c.points[0].x for c in read("loss_log", 0).curves] == pytest.approx([0, 0], abs=1e-6)
+
+
 def test_log_axis_is_kept() -> None:
     chart = read("loss_log", 0)
     assert chart.y_axis.log and not chart.x_axis.log

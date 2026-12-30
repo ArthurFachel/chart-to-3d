@@ -53,6 +53,9 @@ class Work(BaseModel):
     strokes: dict[StrokeKey, list[Stroke]] = {}
     stale_strokes: bool = False
     camera: Camera | None = None
+    shape: Literal["surface", "blocks"] = "surface"
+    order: list[int] = []
+    """Curves from back to front, fixed at the first reading so that an edit does not reorder them."""
 
 
 class Status(BaseModel):
