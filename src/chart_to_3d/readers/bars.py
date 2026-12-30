@@ -32,6 +32,7 @@ class Bar:
     odd_color: bool = False
     below_zero: bool = False
     printed: float | None = None
+    printed_sure: bool = True
 
     @property
     def cx(self) -> float:
@@ -211,7 +212,7 @@ def _centers(groups: list[list[Bar]]) -> list[float]:
     return [float(v) for v in np.interp(range(len(groups)), index, position)]
 
 
-def _attach_printed(view: View, bars: list[Bar], texts: list[TextBox]) -> str:
+def _attach_printed(view: View, bars: list[Bar], texts: list[TextBox], min_score: float) -> str:
     """Give each bar the number written at its end. Returns the unit, `%` or nothing."""
     x0, y0, x1, y1 = view.plot
     words: list[tuple[Bar, str]] = []
@@ -229,6 +230,8 @@ def _attach_printed(view: View, bars: list[Bar], texts: list[TextBox]) -> str:
         tokens = t.text.split()
         if near and len(tokens) == len(near):
             words += list(zip(near, tokens, strict=True))
+            for bar in near:
+                bar.printed_sure = t.score >= min_score
     numbers = parse_numbers([w for _, w in words])
     for (bar, _), number in zip(words, numbers, strict=True):
         bar.printed = number
@@ -354,7 +357,7 @@ def read_bars(
     if read_axis(img, panel.plot, texts, name_side, cfg, panel.box):  # years or indexes, so gaps mean zero
         groups = _fill_holes(groups)
     layered = _is_layered(bars)
-    unit = _attach_printed(view, _front(bars), texts)
+    unit = _attach_printed(view, _front(bars), texts, cfg.min_text_score)
     printed = sum(b.printed is not None for b in bars)
     if value_axis is None and printed < 0.6 * len(bars):
         return Failed(reason="no_axis")
@@ -473,6 +476,8 @@ def _value(
     if mode == "stacked":
         measured -= axis.scale.to_value(view.value_px(bar.start)) if _has_below(group, bar) else 0.0
     doubts: list[Doubt] = [*names, *axis.doubts]
+    if axis.scale.log and "irregular_ticks" not in doubts:  # a bar has no foot on a log axis
+        doubts.append("irregular_ticks")
     if bar.odd_color:
         doubts.append("legend_color")
     source = "axis"
@@ -480,6 +485,8 @@ def _value(
     if bar.printed is not None:
         if abs(measured - bar.printed) > max(cfg.source_mismatch * (axis.axis.hi - axis.axis.lo), 1e-9):
             doubts.append("axis_vs_printed")
+        if not bar.printed_sure:
+            doubts.append("number_ocr")
         source, value = "printed", bar.printed
     else:
         if bar.hidden:

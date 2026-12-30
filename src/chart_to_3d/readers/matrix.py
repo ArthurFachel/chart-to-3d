@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, replace
+from typing import Literal
 
 import cv2
 import numpy as np
@@ -131,13 +132,16 @@ def _color_scale(
     if panel.scale is None:
         return None
     x0, y0, x1, y1 = panel.scale
+    axis = read_axis(img, panel.scale, texts, "right", cfg, (x0, y0, panel.box[2], y1))
     if limits:
         lo, hi = limits
         slope = (hi - lo) / (y0 - y1)
         line = Calibration(slope, lo - slope * y1, log=False, regular=True)
-        axis = AxisRead(line, Axis(lo=lo, hi=hi, anchors=[(y1, lo), (y0, hi)]), [])
-    else:
-        axis = read_axis(img, panel.scale, texts, "right", cfg, (x0, y0, panel.box[2], y1))
+        off: list[Doubt] = []
+        if axis and not axis.doubts:
+            gap = max(abs(axis.scale.to_value(y1) - lo), abs(axis.scale.to_value(y0) - hi))
+            off = ["limits_vs_scale"] if gap > cfg.color_mismatch * abs(hi - lo) else []
+        axis = AxisRead(line, Axis(lo=lo, hi=hi, anchors=[(y1, lo), (y0, hi)]), off)
     if axis is None:
         return None
     third = (x1 - x0) / 3
@@ -145,6 +149,20 @@ def _color_scale(
     strip = to_lab(img[top:bottom, int(x0 + third) : int(x1 - third) + 1])
     values = np.array([axis.scale.to_value(y) for y in range(top, bottom)])
     return ColorScale(np.median(strip, axis=1), values, axis)
+
+
+def _scale_from_cells(
+    colors: np.ndarray, page: np.ndarray, limits: tuple[float, float], lighter: Literal["low", "high"]
+) -> ColorScale:
+    """Without a color bar, only lightness orders the cells. It is an estimate, so every value is doubted."""
+    lab = colors.reshape(-1, 3)
+    filled = lab[distance(lab, page) >= 1.5]
+    lab = filled if len(filled) > 1 else lab
+    lab = lab[np.argsort(lab[:, 0] if lighter == "high" else -lab[:, 0])]
+    lo, hi = min(limits), max(limits)
+    step = np.abs(lab[:, 0] - lab[0, 0]) / max(1e-6, abs(float(lab[-1, 0] - lab[0, 0])))
+    line = Calibration(1.0, 0.0, log=False, regular=False)
+    return ColorScale(lab, lo + step * (hi - lo), AxisRead(line, Axis(lo=lo, hi=hi), ["scale_color"]))
 
 
 def _rounding(word: str) -> float:
@@ -228,10 +246,12 @@ def read_matrix(
     cfg: ReadingSettings,
     size: tuple[int, int] | None = None,
     limits: tuple[float, float] | None = None,
+    lighter: Literal["low", "high"] = "low",
 ) -> Chart | Failed:
     """Read a matrix. Printed numbers win and the color checks them; otherwise the color is the source.
 
     `size` (rows, columns) and `limits` (ends of the color bar) come from the user when detection failed.
+    `lighter` says what light cells mean, for an image without a color bar.
     """
     full = to_lab(img)
     plot = panel.plot if size else _tighten(full, panel.plot)
@@ -253,15 +273,18 @@ def read_matrix(
     printed, unit = _printed(inside, plot, n, m, cfg)
     if len(printed) < _MOSTLY_PRINTED * n * m:
         printed, unit = {}, ""
-    if scale is None and not printed:
+    if scale is None and not printed and limits is None:
         return Failed(reason="no_color_scale")
     if scale and unit == "%" and scale.axis.axis.suffix != "%" and scale.axis.axis.hi <= 1.5:
         scale = _in_percent(scale)
 
     cells = _cell_boxes(plot, n, m)
     colors = np.array([[_cell_color(full, c) for c in row] for row in cells])
-    suspects = set() if scale else _out_of_order(printed, colors)
     page = color_to_lab(page_color(img))
+    if scale is None and not printed:
+        scale = _scale_from_cells(colors, page, limits, lighter)
+    checked = scale is not None and not scale.axis.doubts
+    suspects = _out_of_order(printed, colors) if printed and not checked else set()
     cols = read_names(img, plot, texts, "bottom", [(c[0] + c[2]) / 2 for c in cells[0]], cfg, panel.box)
     rows = read_names(img, plot, texts, "left", [(r[0][1] + r[0][3]) / 2 for r in cells], cfg, panel.box)
 
@@ -317,7 +340,11 @@ def _value(
     if scale is None:
         return Value(v=None, source="printed", doubts=["number_ocr"])
     doubts = list(scale.axis.doubts)
-    if off_scale > cfg.scale_color_distance or unsure_by > cfg.color_mismatch * span:
+    if blank < 1.5:  # the scale has the color of the page too, so an empty cell would look the same
+        doubts.append("maybe_empty")
+    if "scale_color" not in doubts and (
+        off_scale > cfg.scale_color_distance or unsure_by > cfg.color_mismatch * span
+    ):
         doubts.append("scale_color")
     if numbered:  # the other cells have a number, so this one was missed
         doubts.append("number_ocr")

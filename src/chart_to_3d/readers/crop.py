@@ -118,7 +118,8 @@ def read_marks(
         return Failed(reason="no_cells")
     limited = img[:, : round(min(width, box[2]))]
     panel = with_kind(limited, Panel(box, "other", plot), "matrix")
-    reading = read_matrix(img, panel, texts, get_settings().reading, (marks.rows, marks.cols), marks.limits)
+    size = marks.rows, marks.cols
+    reading = read_matrix(img, panel, texts, get_settings().reading, size, marks.limits, marks.lighter)
     if isinstance(reading, Chart) and marks.title:
         reading.title = marks.title
     return reading

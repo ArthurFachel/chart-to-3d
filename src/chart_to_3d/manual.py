@@ -70,6 +70,8 @@ class MatrixMarks(BaseModel):
     rows: int = Field(ge=1, le=50)
     cols: int = Field(ge=1, le=50)
     limits: tuple[Finite, Finite] | None = None
+    """The values at the two ends of the color bar, which may go past its first and last written number."""
+    lighter: Literal["low", "high"] = "low"
 
 
 class CurveMarks(BaseModel):

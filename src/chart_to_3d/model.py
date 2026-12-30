@@ -20,6 +20,8 @@ Doubt = Literal[
     "tiny_bar",
     "legend_color",
     "scale_color",
+    "maybe_empty",
+    "limits_vs_scale",
     "axis_vs_printed",
     "color_vs_printed",
     "same_color",

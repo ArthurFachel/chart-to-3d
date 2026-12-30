@@ -152,7 +152,8 @@ def read_axis(
         near = _next_to_axis(near, side)
         position = [t.cy for t in near]
         lo_px, hi_px = plot[3], plot[1]
-    words = _powers([t.text for t in near])
+    words = [_true_sign(img, t, plot) if side == "right" else t.text for t in near]
+    words = _powers(words)
     numbers = parse_numbers(words)
     labels = [(p, v) for p, v in zip(position, numbers, strict=True) if v is not None]
     if len(labels) < 2:
@@ -162,8 +163,8 @@ def read_axis(
         return None
     used = [w for w, v in zip(words, numbers, strict=True) if v is not None]
     values = [v for p, v in labels if abs(scale.to_px(v) - p) < 3 * cfg.tick_tolerance_px]
-    # Three labels on one straight line outvote a misread one; fewer cannot be cross-checked.
-    trusted = len(values) >= 3 and len(values) >= 0.6 * len(labels) and not ambiguous_separator(used)
+    # A label off the line is a misread number or a broken axis, and nothing here can tell which.
+    trusted = len(values) >= 3 and len(values) == len(labels) and not ambiguous_separator(used)
     suffix = "%" if sum("%" in w for w in used) > len(used) / 2 else ""
     ends = sorted((scale.to_value(lo_px), scale.to_value(hi_px)))
     axis = Axis(
@@ -175,6 +176,37 @@ def read_axis(
         anchors=[(scale.to_px(v), v) for v in (min(values, default=ends[0]), max(values, default=ends[1]))],
     )
     return AxisRead(scale, axis, [] if trusted else ["irregular_ticks"])
+
+
+def _true_sign(img: np.ndarray, t: TextBox, plot: Box) -> str:
+    """A number right of a color bar, with a minus sign only if the image has one.
+
+    The tick mark between the bar and the number is often read as a minus, and a real minus is
+    sometimes lost. The mark touches the bar; a minus stands alone before the first digit.
+    """
+    bare = re.sub(r"^[-−–—_~.·\s]+(?=\d)", "", t.text)
+    if not re.match(r"\d", bare):
+        return t.text
+    height = t.box[3] - t.box[1]
+    top, bottom = max(0, round(t.box[1])), min(img.shape[0], round(t.box[3]))
+    left, right = round(plot[2]) + 2, min(img.shape[1], round(t.box[2]))
+    if right - left < 4 or bottom - top < 4:
+        return t.text
+    dist = distance(to_lab(img[top:bottom, left:right]), color_to_lab(page_color(img)))
+    ink = dist > 0.35 * dist.max()
+    tall = ink.sum(axis=0)
+    columns = np.where(tall > 0)[0]
+    groups = np.split(columns, np.where(np.diff(columns) > 1)[0] + 1)
+    for group in groups:
+        rows = np.where(ink[:, group].any(axis=1))[0]
+        flat = np.ptp(rows) + 1 <= max(2, 0.22 * height)
+        if group[0] <= 1:  # still part of the bar, its frame or its tick mark
+            continue
+        if not flat:
+            return bare  # the first digit, with no sign before it
+        if len(group) >= 0.15 * height and 0.25 * height < rows.mean() < 0.8 * height:
+            return "-" + bare
+    return bare
 
 
 def _without_tick(t: TextBox, plot: Box) -> str:
