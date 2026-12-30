@@ -36,5 +36,6 @@ def read_panel(
     else:
         reading = Unsupported(kind=kind)
     if isinstance(reading, Failed):
+        reading.kind = kind
         log.info("could not read a chart", extra={"kind": kind, "reason": reading.reason})
     return reading

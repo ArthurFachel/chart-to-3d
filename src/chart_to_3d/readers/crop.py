@@ -33,8 +33,13 @@ def _shift(chart: Chart, dx: float, dy: float) -> Chart:
 
 
 def _cut(img: np.ndarray, texts: list[TextBox], box: Box) -> tuple[np.ndarray, list[TextBox], int, int]:
-    x0, y0, x1, y1 = clip(box, img.shape)
-    inside = [replace(t, box=_moved(t.box, -x0, -y0)) for t in texts if x0 <= t.cx <= x1 and y0 <= t.cy <= y1]
+    x0, y0, x1, y1 = box
+    inside = [t for t in texts if x0 <= t.cx <= x1 and y0 <= t.cy <= y1]
+    # a hand-drawn edge often runs through a number of the axis: keep whole every text that is mostly inside
+    edges = [box, *((t.box[0] - 3, t.box[1] - 3, t.box[2] + 3, t.box[3] + 3) for t in inside)]
+    lows, highs = np.min(edges, axis=0), np.max(edges, axis=0)
+    x0, y0, x1, y1 = clip((lows[0], lows[1], highs[2], highs[3]), img.shape)
+    inside = [replace(t, box=_moved(t.box, -x0, -y0)) for t in inside]
     return img[y0:y1, x0:x1].copy(), inside, x0, y0
 
 

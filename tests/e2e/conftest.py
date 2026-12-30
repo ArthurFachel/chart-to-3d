@@ -23,7 +23,11 @@ def page(browser: Browser) -> Iterator[Page]:
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    # an answer such as 404 from the API is expected in some tests; the screens must handle it
+    page.on(
+        "console",
+        lambda m: errors.append(m.text) if m.type == "error" and "/api/" not in m.location["url"] else None,
+    )
     yield page
     context.close()
     assert errors == []

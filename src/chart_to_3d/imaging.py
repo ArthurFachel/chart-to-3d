@@ -18,7 +18,12 @@ def load_image(path: Path) -> np.ndarray:
     Reads the bytes in Python because cv2.imread fails on accented paths on Windows.
     """
     cv2.setNumThreads(get_settings().cpu_threads)
-    img = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+    data = np.fromfile(path, np.uint8)
+    if not data.size:
+        raise UnreadableImage(path.name)
+    # IMREAD_COLOR turns a JPEG as its EXIF data says. The browser does too, so clicks match the pixels.
+    jpeg = data[:2].tobytes() == b"\xff\xd8"
+    img = cv2.imdecode(data, cv2.IMREAD_COLOR if jpeg else cv2.IMREAD_UNCHANGED)
     if img is None:
         raise UnreadableImage(path.name)
     if img.dtype == np.uint16:

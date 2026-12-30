@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test viewer/*.test.js"
+    "test": "node --test viewer/*.test.js app/*.test.js"
   },
   "dependencies": {
     "three": "0.170.0"

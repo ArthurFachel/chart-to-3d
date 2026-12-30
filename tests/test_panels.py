@@ -104,3 +104,13 @@ def test_legend_colors() -> None:
 
 def test_chart_without_legend_gets_unnamed_series() -> None:
     assert [s.name for s in series("overview", 1)] == [""]
+
+
+def test_turned_photo_opens_as_the_browser_shows_it(tmp_path) -> None:
+    """Phones save the turn in the EXIF data. Clicks would land elsewhere if only one side applied it."""
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    Image.new("RGB", (80, 40), "white").save(tmp_path / "photo.jpg", exif=exif)
+    assert load_image(tmp_path / "photo.jpg").shape == (80, 40, 3)

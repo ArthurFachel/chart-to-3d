@@ -1,0 +1,406 @@
+"""The whole program in a real browser: folder, crop, check, correct, mark by hand and 3D."""
+
+import re
+import shutil
+import socket
+import threading
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+import uvicorn
+from figures import FIGURES, path_of, read, read_text
+from playwright.sync_api import Locator, Page, expect
+
+from chart_to_3d import session as session_module
+from chart_to_3d.server import create_app
+from chart_to_3d.settings import Settings
+
+Open = Callable[..., Page]
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    root = tmp_path / "Gráficos"
+    root.mkdir()
+    return root
+
+
+@pytest.fixture
+def server(tmp_path: Path, monkeypatch) -> Iterator[str]:
+    monkeypatch.setattr(session_module, "read_text", read_text)  # the cached reader of the tests
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    app = create_app(Settings(data_dir=tmp_path / "data"))
+    running = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    thread = threading.Thread(target=running.run, daemon=True)
+    thread.start()
+    while not running.started:
+        time.sleep(0.02)
+    yield f"http://127.0.0.1:{port}"
+    running.should_exit = True
+    thread.join(timeout=10)
+
+
+@pytest.fixture
+def start(page: Page, server: str, folder: Path) -> Open:
+    """Put figures in the folder and open it through the first screen."""
+
+    def run(*names: str) -> Page:
+        for i, name in enumerate(names):
+            source = path_of(name)
+            shutil.copy(source, folder / f"{i}-{name}{source.suffix}")
+        page.goto(server)
+        page.locator("#path").fill(str(folder))
+        page.locator("#path").press("Enter")
+        return page
+
+    return run
+
+
+@pytest.fixture(autouse=True)
+def folder_is_never_touched(folder: Path) -> Iterator[None]:
+    """Whatever a test does in the program, the images stay as they were."""
+    yield
+    for file in folder.iterdir():
+        name = re.sub(r"^\d+-", "", file.stem)
+        if re.match(r"^\d+-", file.name) and not name.startswith("copy"):
+            assert file.read_bytes() == path_of(name).read_bytes()
+
+
+def thumb(page: Page, i: int = 0) -> Locator:
+    return page.locator(".thumb").nth(i)
+
+
+def crop(page: Page, i: int) -> None:
+    page.locator(".crop").nth(i).click()
+
+
+def cell(page: Page, r: int, c: int) -> Locator:
+    return page.locator(f'.cell[data-k="{r}-{c}"]')
+
+
+def drag(page: Page, target: Locator, dx: float, dy: float) -> None:
+    target.hover(force=True)  # waits until the image stops being redrawn
+    box = target.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx / 2, y + dy / 2, steps=3)
+    page.mouse.move(x + dx, y + dy, steps=3)
+    page.mouse.up()
+
+
+def at_pixel(page: Page, x: float, y: float) -> tuple[float, float]:
+    """Where a pixel of the image is on the screen."""
+    return tuple(
+        page.evaluate(
+            """([x, y]) => {
+                const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+                return [p.x, p.y];
+            }""",
+            [x, y],
+        )
+    )
+
+
+def shot(page: Page, request, name: str) -> None:
+    folder = request.config.getoption("--shots")
+    if folder:
+        page.screenshot(path=f"{folder}/app-{name}.png")
+
+
+def test_first_screen_and_wrong_folders(page: Page, server: str, folder: Path, request) -> None:
+    page.goto(server)
+    expect(page.locator("#folderTitle")).to_have_text("Veja seus gráficos de barras, linhas e matrizes em 3D")
+    shot(page, request, "folder")
+    page.locator("#path").fill("Z:/nao/existe")
+    page.locator("#path").press("Enter")
+    expect(page.locator("#pathError")).to_have_text(
+        "Esta pasta não existe. Confira o caminho ou use “Escolher pasta”."
+    )
+    page.locator("#path").fill(str(folder))
+    page.locator("#path").press("Enter")
+    expect(page.locator("#folderTitle")).to_have_text("Esta pasta não tem PNG nem JPG")
+    expect(page.locator("#folderText")).to_contain_text("A pasta “Gráficos” foi aberta")
+
+
+def test_folder_dialog(page: Page, server: str, folder: Path, monkeypatch) -> None:
+    shutil.copy(FIGURES / "benchmarks.png", folder / "0-benchmarks.png")
+    monkeypatch.setattr("chart_to_3d.server.pick_folder", lambda: None)
+    page.goto(server)
+    page.locator("#chooseFolder").click()
+    expect(page.locator("#chooseFolder")).to_be_enabled()
+    monkeypatch.setattr("chart_to_3d.server.pick_folder", lambda: folder)
+    page.locator("#chooseFolder").click()
+    expect(page.locator(".crop")).to_have_count(2)
+
+
+def test_bars_edit_axis_reload_and_3d(start: Open, request) -> None:
+    page = start("countries")
+    expect(page.locator("#cropFile")).to_contain_text("2 gráficos encontrados")
+    shot(page, request, "crop")
+    crop(page, 0)
+    expect(cell(page, 0, 2)).to_have_value("52,8")
+    expect(thumb(page)).to_have_attribute("title", re.compile("Conferido"))
+    shot(page, request, "check-bars")
+
+    cell(page, 1, 0).fill("40,5")
+    page.locator("#axisBtn").click()
+    before = cell(page, 0, 0).input_value()
+    field = page.locator('[data-axis="y1"]')
+    top = float(field.input_value().replace(",", "."))
+    field.fill(str(top * 2).replace(".", ","))
+    after = float(cell(page, 0, 0).input_value().replace(",", "."))
+    assert after == pytest.approx(2 * float(before.replace(",", ".")), abs=0.15)
+    expect(cell(page, 1, 0)).to_have_value("40,5")
+    shot(page, request, "axis")
+    field.fill(str(top).replace(".", ","))
+    expect(cell(page, 0, 0)).to_have_value(before)
+    drag(page, page.locator('[data-ruler="0"] rect'), 25, 0)
+    expect(cell(page, 0, 0)).not_to_have_value(before)
+    expect(cell(page, 1, 0)).to_have_value("40,5")
+    moved = cell(page, 0, 0).input_value()
+
+    page.locator("#go3d").click()
+    expect(page.locator("#count")).to_have_text("Mostrando 8 de 8")
+    page.get_by_role("button", name="Ocultar GB").click()
+    page.wait_for_timeout(800)
+    page.reload()
+    expect(page.locator("#count")).to_have_text("Mostrando 7 de 8")
+    page.locator("#toCheck").click()
+    expect(cell(page, 1, 0)).to_have_value("40,5")
+    expect(cell(page, 1, 0)).to_have_class(re.compile("edited"))
+    expect(cell(page, 0, 0)).to_have_value(moved)
+
+
+def test_wrong_number_is_rejected(start: Open) -> None:
+    page = start("countries")
+    crop(page, 0)
+    cell(page, 0, 2).fill("12,57,1")
+    expect(cell(page, 0, 2)).to_have_class(re.compile("bad"))
+    expect(page.locator("#inspect .val")).to_have_text("52,8%")
+    cell(page, 1, 2).click()
+    expect(cell(page, 0, 2)).to_have_value("52,8")
+    expect(cell(page, 0, 2)).not_to_have_class(re.compile("bad|edited"))
+
+
+def test_last_doubt_confirmed_changes_the_thumbnail(start: Open, request) -> None:
+    page = start("subareas")
+    crop(page, 0)
+    expect(page.locator("#doubtBar")).to_contain_text("para conferir")
+    expect(thumb(page)).to_have_attribute("title", re.compile("para conferir"))
+    page.keyboard.press("n")
+    first = page.evaluate("document.activeElement.dataset.k")
+    expect(page.locator(".cell.bad")).to_have_count(0)
+    shot(page, request, "check-lines")
+    page.keyboard.press("n")
+    assert page.evaluate("document.activeElement.dataset.k") != first
+    expect(page.locator(".cell.bad")).to_have_count(0)
+    for _ in range(80):
+        if page.locator("#confirm").count() == 0:
+            break
+        page.locator("#confirm").click()
+    expect(page.locator("#doubtBar")).to_have_text("Nada para conferir")
+    expect(thumb(page)).to_have_attribute("title", re.compile("Conferido"))
+
+
+def test_stacking_question_comes_before_the_values(start: Open, request) -> None:
+    page = start("growth")
+    ask = page.locator("#sAsk")
+    expect(ask).to_contain_text("As cores da mesma barra se somam?")
+    shot(page, request, "ask")
+    numbers = [page.locator(f'[data-a="{a}"] svg').text_content() for a in ("overlaid", "stacked")]
+    assert numbers[0] != numbers[1]
+    page.locator('[data-a="stacked"]').click()
+    expect(page.locator("#type")).to_have_value("Barras empilhadas")
+    first = cell(page, 15, 0).input_value()
+    page.locator("#type").select_option("Barras sobrepostas")
+    expect(page.locator("#type")).to_have_value("Barras sobrepostas")
+    assert cell(page, 15, 0).input_value() != first
+
+
+def test_scatter_is_not_supported_but_not_a_dead_end(start: Open, request) -> None:
+    page = start("scatter", "countries")
+    expect(page.locator("h1")).to_have_text("Este é um gráfico de dispersão")
+    expect(thumb(page)).to_have_attribute("title", re.compile("Sem suporte"))
+    shot(page, request, "unsupported")
+    page.get_by_role("button", name="Próxima imagem").click()
+    expect(page.locator("#cropFile")).to_contain_text("1-countries.png")
+    page.keyboard.press("PageUp")
+    page.get_by_role("button", name="Desenhar recorte").click()
+    expect(page.locator("#cropHelp")).to_contain_text("Arraste sobre a imagem")
+
+
+def test_matrix_check_and_views(start: Open, request) -> None:
+    page = start("benchmarks")
+    crop(page, 0)
+    expect(page.locator("#axisBtn")).to_be_disabled()
+    page.locator('.box[data-cell="1-5"]').click()
+    expect(cell(page, 1, 5)).to_be_focused()
+    shot(page, request, "check-matrix")
+    page.locator("#go3d").click()
+    expect(page.get_by_role("button", name="Superfície")).to_have_attribute("aria-pressed", "true")
+    shot(page, request, "3d-matrix")
+
+
+def test_drawn_crop_is_kept_apart(start: Open) -> None:
+    page = start("countries")
+    page.locator("#drawCrop").click()
+    image = page.locator("#cropWrap img").bounding_box()
+    page.mouse.move(image["x"] + 0.502 * image["width"], image["y"] + 0.12 * image["height"])
+    page.mouse.down()
+    page.mouse.move(image["x"] + 0.998 * image["width"], image["y"] + 0.99 * image["height"], steps=5)
+    page.mouse.up()
+    page.locator("#openCrop").click()
+    expect(page.locator("#type")).to_have_value("Linhas")
+    page.locator("#checkCrop").click()
+    expect(page.locator(".crop")).to_have_count(3)
+    expect(page.locator(".crop").nth(2)).to_contain_text("Recorte seu, já lido")
+
+
+def test_reopening_a_crop_keeps_the_corrections(start: Open) -> None:
+    page = start("countries")
+    crop(page, 0)
+    cell(page, 0, 0).fill("7")
+    page.locator("#checkCrop").click()
+    crop(page, 0)
+    expect(cell(page, 0, 0)).to_have_value("7")
+    page.locator("#restore").click()
+    page.get_by_role("button", name="Cancelar").click()
+    expect(cell(page, 0, 0)).to_have_value("7")
+    page.locator("#restore").click()
+    page.locator('dialog [value="ok"]').click()
+    expect(page.locator("#toast")).to_have_text("Leitura original restaurada.")
+    expect(cell(page, 0, 0)).not_to_have_value("7")
+
+
+def test_rename_add_and_remove(start: Open) -> None:
+    page = start("countries")
+    crop(page, 0)
+    page.locator('[data-name="r0"]').fill("China")
+    page.locator("#addRow").click()
+    page.keyboard.type("Brasil")
+    cell(page, 8, 0).fill("3,5")
+    page.locator('[data-name="r1"]').click()
+    page.locator("#removeLine").click()
+    page.locator("#go3d").click()
+    expect(page.locator("#list .label")).to_have_text(["China", "GB", "IT", "DE", "KR", "IN", "SG", "Brasil"])
+
+
+def test_add_a_point_to_a_curve(start: Open) -> None:
+    page = start("countries")
+    crop(page, 1)
+    page.locator("#addPoint").click()
+    page.locator("#newCurve").select_option("Nova curva")
+    page.locator("#newName").fill("meta")
+    page.locator("#newX").fill("2020")
+    page.locator("#newY").fill("33")
+    page.locator("#newY").press("Enter")
+    expect(page.locator("#inspect")).to_contain_text("meta, x = 2020")
+    page.locator("#go3d").click()
+    expect(page.locator("#count")).to_have_text("Mostrando 5 de 5")
+
+
+def test_mark_bars_by_hand(start: Open, request) -> None:
+    page = start("countries")
+    crop(page, 0)
+    chart = read("countries", 0)
+    page.locator("#manualBtn").click()
+    expect(page.locator("#go3d")).to_be_disabled()
+    page.locator("#rowNames").fill("CN\nUS")
+    page.locator("#colNames").fill("2023-2026")
+    expect(page.locator("#finish")).to_be_disabled()
+    for r in (0, 1):
+        x0, y0, x1, y1 = chart.values[r][2].box
+        page.mouse.click(*at_pixel(page, x1, (y0 + y1) / 2))
+    shot(page, request, "manual-bars")
+    page.locator("#finish").click()
+    for r in (0, 1):
+        got = float(cell(page, r, 0).input_value().replace(",", "."))
+        assert got == pytest.approx(chart.values[r][2].v, abs=0.6)
+    expect(page.locator("#doubtBar")).to_have_text("Nada para conferir")
+
+
+def test_mark_lines_by_hand_from_nothing(start: Open, request) -> None:
+    """The axis starts empty, as it does when the reading failed."""
+    page = start("scatter")
+    page.get_by_role("button", name="Matriz", exact=True).click()
+    page.get_by_role("button", name="Marcar à mão").click()
+    page.locator("#markKind").select_option("Linhas")
+    for name, value in (("x0", "0"), ("x1", "10"), ("y0", "1"), ("y1", "100")):
+        page.locator(f'[data-axis="{name}"]').fill(value)
+    page.locator('[data-log="y"]').select_option("Logarítmica")
+    sheet = page.locator("#svg").bounding_box()
+    middle_x, middle_y = sheet["x"] + sheet["width"] / 2, sheet["y"] + sheet["height"] / 2
+    expect(page.locator("#finish")).to_be_disabled()
+    page.mouse.click(middle_x, middle_y)
+    page.mouse.click(middle_x + 60, middle_y - 40)
+    page.locator("#curveName").fill("acurácia")
+    shot(page, request, "manual-lines")
+    page.locator("#finish").click()
+    expect(page.locator('[data-name="r0"]')).to_have_value("acurácia")
+    middle = float(cell(page, 0, 0).input_value().replace(",", "."))
+    assert middle == pytest.approx(10, rel=0.05)  # halfway between 1 and 100 on a log axis
+
+
+def test_mark_a_matrix_by_hand(start: Open, request) -> None:
+    page = start("matrix_plain")
+    chart = read("matrix_plain", 0)
+    before = cell(page, 2, 3).input_value()
+    page.locator("#manualBtn").click()
+    expect(page.locator("#grid-rows")).to_have_value(str(len(chart.rows)))
+    drag(page, page.locator('[data-corner="x0y0"]'), -30, -30)
+    drag(page, page.locator('[data-corner="x0y0"]'), 30, 30)
+    shot(page, request, "manual-matrix")
+    page.locator("#finish").click()
+    expect(cell(page, 2, 3)).to_have_value(before)
+
+
+def test_leaving_the_marks_asks_first(start: Open) -> None:
+    page = start("countries")
+    crop(page, 0)
+    page.locator("#manualBtn").click()
+    page.mouse.click(*at_pixel(page, 400, 300))
+    page.locator("#manualBtn").click()
+    page.get_by_role("button", name="Cancelar").click()
+    expect(page.locator(".marks li")).to_have_count(1)
+    page.locator("#manualBtn").click()
+    page.get_by_role("button", name="Sair").click()
+    expect(cell(page, 0, 2)).to_have_value("52,8")
+
+
+def test_many_images_do_not_widen_the_page(page: Page, start: Open, folder: Path) -> None:
+    from PIL import Image
+
+    page.set_viewport_size({"width": 1280, "height": 800})
+    for i in range(40):
+        Image.new("RGB", (60, 40), (i * 6, 90, 120)).save(folder / f"copy{i:02}.png")
+    start("countries")
+    expect(page.locator(".thumb")).to_have_count(41)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 1280
+    assert page.evaluate("document.querySelector('.items').scrollWidth") > 1280
+    page.keyboard.press("g")
+    expect(page.locator("#strip")).to_have_class("closed")
+
+
+def test_deleted_image_and_closed_program(page: Page, start: Open, folder: Path) -> None:
+    start("countries", "benchmarks")
+    crop(page, 0)
+    expect(thumb(page, 0)).to_have_attribute("title", re.compile("Conferido"))
+    (folder / "1-benchmarks.png").unlink()
+    thumb(page, 1).click()
+    expect(page.locator("#sMessage")).to_contain_text("Esta imagem mudou ou não está mais na pasta.")
+    thumb(page, 0).click()
+    page.locator("#toCheck").click()
+    page.route("**/api/**", lambda route: route.abort())
+    cell(page, 0, 0).fill("9")
+    expect(page.locator("#toast")).to_contain_text("Não deu para salvar. O programa foi fechado.")
+    page.unroute("**/api/**")
+    cell(page, 0, 1).fill("8")
+    page.wait_for_timeout(600)
+    page.reload()
+    page.locator("#toCheck").click()
+    expect(cell(page, 0, 0)).to_have_value("9")

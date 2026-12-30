@@ -98,6 +98,8 @@ class Unsupported(BaseModel):
 class Failed(BaseModel):
     type: Literal["failed"] = "failed"
     reason: str
+    kind: str | None = None
+    """What it was read as, so the user is told what to do by hand."""
 
 
 Reading = Annotated[Chart | NeedsStacking | Unsupported | Failed, Field(discriminator="type")]

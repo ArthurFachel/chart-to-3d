@@ -41,7 +41,7 @@ def test_masked_cells_are_empty() -> None:
 
 
 def test_no_scale_and_no_numbers_fails_clearly() -> None:
-    assert read("matrix_no_scale", 0) == Failed(reason="no_color_scale")
+    assert read("matrix_no_scale", 0) == Failed(reason="no_color_scale", kind="matrix")
 
 
 def test_wrong_number_is_doubted_by_the_color_bar() -> None:
@@ -97,4 +97,4 @@ def test_smooth_image_is_not_read_as_cells(tmp_path) -> None:
     fig.colorbar(ax.imshow(np.exp(-(x**2) - y**2), aspect="auto"), ax=ax)
     fig.savefig(tmp_path / "c.png")
     plt.close(fig)
-    assert read_file(tmp_path / "c.png") == Failed(reason="no_cells")
+    assert read_file(tmp_path / "c.png") == Failed(reason="no_cells", kind="matrix")
