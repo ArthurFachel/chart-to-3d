@@ -11,6 +11,7 @@ FIGURES = Path(__file__).parent / "fixtures" / "figures"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--results", default="", help="file where the acceptance table is written")
     parser.addoption("--shots", default="", help="folder where the browser tests save screenshots")
 
 

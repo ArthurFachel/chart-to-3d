@@ -307,6 +307,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- Start ---------- */
 
+new EventSource('/api/alive'); // the program closes some time after its last tab does
 installIcons();
 main.append(toastBox);
 document.body.append(strip);

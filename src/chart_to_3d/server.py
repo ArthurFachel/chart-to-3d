@@ -1,13 +1,14 @@
 """The local server. It listens on this computer only and refuses requests from other sites."""
 
+import asyncio
 import mimetypes
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -21,6 +22,7 @@ from chart_to_3d.session import Session, UnknownImage, panel_id, pick_folder
 from chart_to_3d.settings import Settings
 from chart_to_3d.store import BadId, Status, Store, Work
 
+APP_NAME = "chart-to-3d"
 STATIC = Path(__file__).parent / "static"
 _LOCAL = {"127.0.0.1", "localhost"}
 _HEADERS = {
@@ -90,6 +92,8 @@ def create_app(settings: Settings) -> FastAPI:
     """The app for one user, with its data under `settings.data_root`."""
     app = FastAPI(title="chart-to-3d", docs_url=None, redoc_url=None, openapi_url=None)
     session = Session(Store(settings.data_root))
+    app.state.tabs = tabs = [0]
+    """How many browser tabs are open, so that the program can close with the last one."""
 
     @app.middleware("http")
     async def only_this_computer(
@@ -128,6 +132,28 @@ def create_app(settings: Settings) -> FastAPI:
     def listed(refs: list[ImageRef]) -> FolderOut:
         images = [ImageOut(id=r.id, name=r.name, status=session.store.status(r.id)) for r in refs]
         return FolderOut(path=str(session.folder) if session.folder else None, images=images)
+
+    @app.get("/api/hello")
+    def hello() -> dict[str, str]:
+        """How a second copy finds out that the program is already running."""
+        return {"app": APP_NAME}
+
+    @app.get("/api/alive")
+    async def alive() -> StreamingResponse:
+        """Each tab keeps this open for as long as it exists."""
+
+        async def beat() -> AsyncIterator[str]:
+            tabs[0] += 1
+            try:
+                while True:
+                    yield ": \n\n"
+                    await asyncio.sleep(5)
+            finally:
+                tabs[0] -= 1
+
+        return StreamingResponse(
+            beat(), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+        )
 
     @app.get("/api/folder")
     def get_folder() -> FolderOut:

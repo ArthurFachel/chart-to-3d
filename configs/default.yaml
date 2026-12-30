@@ -2,6 +2,7 @@
 # or CHART3D_READING__MIN_TEXT_SCORE=0.8.
 port: 8765
 cpu_threads: 2  # more is barely faster and slows down everything else on the PC
+close_after_s: 30  # how long after its last tab closes the program stops
 data_dir: null        # null: %LOCALAPPDATA%/chart-to-3d
 
 reading:
