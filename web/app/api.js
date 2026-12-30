@@ -7,7 +7,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call(method, path, body, extra = {}) {
+async function call(method, path, body, extra = {}, as = 'json') {
   let answer;
   try {
     answer = await fetch(`/api${path}`, {
@@ -17,7 +17,7 @@ async function call(method, path, body, extra = {}) {
     throw new ApiError('offline'); // the program was closed
   }
   if (!answer.ok) throw new ApiError((await answer.json().catch(() => ({}))).error || 'unknown');
-  return answer.json();
+  return as === 'blob' ? answer.blob() : answer.json();
 }
 
 const image = id => `/images/${id}`;
@@ -30,6 +30,7 @@ export const api = {
   panels: id => call('GET', `${image(id)}/panels`),
   read: (id, box, kind, stacking) => call('POST', `${image(id)}/read`, { box, kind, stacking }),
   manual: (id, box, marks) => call('POST', `${image(id)}/manual`, { box, marks }),
+  exported: (id, panel, original) => call('GET', `${image(id)}/export/${panel}?original=${original}`, undefined, {}, 'blob'),
   works: id => call('GET', `${image(id)}/work`),
   load: (id, panel) => call('GET', `${image(id)}/work/${panel}`),
   save: (id, panel, work, leaving) => call('PUT', `${image(id)}/work/${panel}`, work, { keepalive: !!leaving }),
@@ -41,6 +42,7 @@ const ERRORS = {
   unreadable_image: 'Este arquivo não abre como imagem. Ele pode estar incompleto.',
   folder_not_found: 'Esta pasta não existe. Confira o caminho ou use “Escolher pasta”.',
   no_permission: 'O Windows não deixou abrir esta pasta. Escolha outra.',
+  not_saved: 'As últimas mudanças ainda não foram salvas, então o arquivo sairia desatualizado. Tente de novo.',
   bad_box: 'Este recorte é pequeno demais. Desenhe um maior.',
 };
 export const errorText = error => ERRORS[error.code] || 'Algo deu errado no programa. Tente de novo.';

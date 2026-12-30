@@ -7,12 +7,13 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from chart_to_3d.export import build_html, crop_png
 from chart_to_3d.folder import ImageGone, ImageRef
-from chart_to_3d.imaging import UnreadableImage
+from chart_to_3d.imaging import UnreadableImage, load_image
 from chart_to_3d.manual import Marks
 from chart_to_3d.model import Box, Kind, Reading, Stacking
 from chart_to_3d.readers.crop import read_crop, read_marks
@@ -190,6 +191,16 @@ def create_app(settings: Settings) -> FastAPI:
         session.known(image_id)
         session.store.save(image_id, panel, work)
         return session.store.status(image_id)
+
+    @app.get("/api/images/{image_id}/export/{panel}", response_class=HTMLResponse)
+    def export(image_id: str, panel: str, original: bool = True) -> Response:
+        """The saved work as a file for someone else. Without `original`, no pixel of the image goes along."""
+        session.known(image_id)
+        work = session.store.load(image_id, panel)
+        if work is None:
+            return _error(404, "no_work")
+        png = crop_png(load_image(session.file(image_id)), work.box) if original else None
+        return HTMLResponse(build_html(work, png))
 
     @app.exception_handler(BadId)
     def bad_id(_request: Request, _exc: BadId) -> JSONResponse:

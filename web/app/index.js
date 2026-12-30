@@ -3,9 +3,10 @@
 import { h, typing } from '../viewer/dom.js';
 import { icon, installIcons } from '../viewer/icons.js';
 import { keysDialog, mountViewer } from '../viewer/index.js';
-import { api, errorText } from './api.js';
+import { ApiError, api, errorText } from './api.js';
 import { mountCheck } from './check.js';
 import { newWork } from './edit.js';
+import { openExport } from './export.js';
 import { askScreen, cropScreen, errorScreen, failureScreen, failureText, folderScreen, readable, readingScreen, unsupportedScreen } from './screens.js';
 import './app.css';
 
@@ -69,6 +70,12 @@ function flush(leaving = false) {
     }
   };
   if (leaving === true) send(); else queue = queue.then(send);
+}
+/** Everything on disk, or an error: an export must never carry an older version. */
+async function settled() {
+  flush();
+  await queue;
+  if (waiting) throw new ApiError('not_saved');
 }
 addEventListener('pagehide', () => flush(true));
 
@@ -262,6 +269,10 @@ async function show3d() {
     const viewer = await mountViewer(main, { ...work, original: { src: image.src, x: 0, y: 0, width: image.width, height: image.height }, caption: cropNumber() }, {
       onChange: change => { Object.assign(work, change); if (S.work === work) save(); },
       onCheck: () => showCheck(), onCrop: () => showCrop(),
+      onExport: () => openExport({
+        name: S.ref.name, counts: screen.counts(), toast, errorText,
+        make: { png: () => screen.toPNG(), html: async original => { screen.flush(); await settled(); return api.exported(S.ref.id, S.panel, original); } },
+      }),
     });
     if (stale(mine)) { viewer.destroy(); return; }
     screen = viewer;
