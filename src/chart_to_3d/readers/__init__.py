@@ -9,6 +9,7 @@ from chart_to_3d.model import Failed, Kind, Reading, Stacking, Unsupported
 from chart_to_3d.ocr import TextBox
 from chart_to_3d.panels import Panel
 from chart_to_3d.readers.bars import read_bars
+from chart_to_3d.readers.matrix import read_matrix
 from chart_to_3d.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -27,6 +28,8 @@ def read_panel(
     reading: Reading
     if kind == "bars":
         reading = read_bars(img, panel, texts, find_series(img, panel, texts), cfg, stacking)
+    elif kind == "matrix":
+        reading = read_matrix(img, panel, texts, cfg)
     else:
         reading = Unsupported(kind=kind)
     if isinstance(reading, Failed):

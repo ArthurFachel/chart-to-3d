@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from chart_to_3d.axis import parse_numbers
 from chart_to_3d.imaging import (
     color_clusters,
     color_to_lab,
@@ -89,13 +90,18 @@ def _plots(img: np.ndarray, lab: np.ndarray, page: np.ndarray, texts: list[TextB
             if abs(hx0 - vx0) <= near and abs(hy1 - vy1) <= near:
                 frames.append((vx0, vy0, hx1, hy1))  # a tick can lengthen either line past the corner
     ink = distance(lab, page) > 6
-    filled_areas = _filled_areas(ink)
+    shapes = ink.copy()
+    erase(shapes, [t.box for t in texts], (0, 0), pad=5)  # labels, and the JPEG noise around them
+    filled_areas = _filled_areas(shapes)
     # Bars can fill enough of a chart to look like a heat map, but then the axes reach past them.
     filled_areas = [a for a in filled_areas if not any(_reaches_past(f, a) for f in frames)]
     frames = [f for f in frames if not any(_overlap(f, a) > 0.5 for a in filled_areas)]
     for hx0, hy0, hx1, hy1 in rows:  # charts that keep only the bottom axis
         line = (hx0, hy0 - near, hx1, hy1 + near)
-        if any(_overlap(line, (f[0] - near, f[1] - near, f[2] + near, f[3] + near)) > 0.5 for f in frames):
+        if any(
+            _overlap(line, (f[0] - near, f[1] - near, f[2] + near, f[3] + near)) > 0.5
+            for f in frames + filled_areas
+        ):
             continue
         siblings = [f[1] for f in frames if abs(f[3] - hy1) <= near]
         above = ink[: int(hy0), int(hx0) : int(hx1)].copy()
@@ -175,7 +181,12 @@ def _panel_box(plot: Box, scale: Box | None, texts: list[TextBox], others: list[
     for t in texts:
         if not y0 - 8 <= t.cy <= y1 + 8:
             continue
-        if t.box[2] <= x0 + 3 and t.box[0] >= wall_left and x0 - t.box[2] < 0.35 * (x1 - x0):
+        if (
+            t.box[2] <= x0 + 0.4 * (t.box[3] - t.box[1])
+            and t.cx < x0
+            and t.box[0] >= wall_left
+            and x0 - t.box[2] < 0.35 * (x1 - x0)
+        ):
             box[0] = min(box[0], t.box[0])
         elif t.box[0] >= x1 - 3 and t.box[2] <= wall_right:
             beside_right.append(t)
@@ -253,6 +264,23 @@ def shared_edge(solid: np.ndarray) -> tuple[float, float]:
     return upright, sideways
 
 
+def _number_grid(texts: list[TextBox], plot: Box) -> bool:
+    """Numbers written in rows and columns, as in a confusion matrix whose cells are nearly white."""
+    inside = [t for t in texts if plot[0] < t.cx < plot[2] and plot[1] < t.cy < plot[3]]
+    numbers = [
+        t for t, v in zip(inside, parse_numbers([t.text for t in inside]), strict=True) if v is not None
+    ]
+    if len(numbers) < 4:
+        return False
+    height = float(np.median([t.box[3] - t.box[1] for t in numbers]))
+
+    def lines(centers: list[float], gap: float) -> int:
+        return 1 + int((np.diff(np.sort(centers)) > gap).sum())
+
+    rows, cols = lines([t.cy for t in numbers], 0.5 * height), lines([t.cx for t in numbers], height)
+    return min(rows, cols) >= 2 and len(numbers) >= 0.7 * rows * cols
+
+
 def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox]) -> Kind:
     left, top, right, bottom = clip(plot, img.shape)
     inset = 4
@@ -263,7 +291,7 @@ def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox
     dist = distance(to_lab(window), color_to_lab(page_color(window)))
     ink = dist > 10
     share = float((distance(to_lab(window), color_to_lab(page_color(img))) > 4).mean())
-    if scale and share > 0.3:
+    if (scale and share > 0.3) or _number_grid(texts, plot):
         return "matrix"
     erase(ink, [t.box for t in texts], origin, pad=2)
     area = legend_area(find_legend(img, plot, texts))

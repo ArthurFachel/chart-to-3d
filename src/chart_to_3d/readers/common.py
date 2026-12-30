@@ -86,7 +86,12 @@ def texts_along(texts: list[TextBox], plot: Box, side: Side, reach: Box | None =
         ]
     within = [t for t in texts if y0 - 12 <= t.cy <= y1 + 12 and not is_vertical(t)]
     if side == "left":
-        return [t for t in within if t.box[2] <= x0 + 3 and t.box[0] >= left - 3]
+        # A tick read as part of the label can carry its box a little past the axis.
+        return [
+            t
+            for t in within
+            if t.box[2] <= x0 + 0.4 * (t.box[3] - t.box[1]) and t.cx < x0 and t.box[0] >= left - 3
+        ]
     return [t for t in within if t.box[0] >= x1 - 3 and t.box[2] <= right + 3]
 
 
@@ -159,6 +164,12 @@ def read_axis(
     return AxisRead(scale, axis, [] if trusted else ["irregular_ticks"])
 
 
+def _without_tick(t: TextBox, plot: Box) -> str:
+    """The text of a label left of the plot, minus a tick mark that was read as a dash."""
+    touches = t.box[2] > plot[0] - 5
+    return re.sub(r"\s*[-–—_]$", "", t.text) if touches else t.text
+
+
 def _powers(words: list[str]) -> list[str]:
     """Rewrite 10^n labels whose raised exponent was flattened by the text reader, like `10-1`."""
     flat = [re.fullmatch(r"10\s*([-−–⁻]?)\s*([0-9°ºoO⁰¹²³⁴⁵⁶⁷⁸⁹])", w) for w in words]
@@ -205,7 +216,12 @@ def read_names(
             if abs(centers[nearest] - at) < 0.45 * abs(pitch):
                 parts[nearest].append(t)
     names = [
-        Name(" ".join(t.text for t in p), min(t.score for t in p) >= cfg.min_text_score) if p else None
+        Name(
+            " ".join(_without_tick(t, plot) if side == "left" else t.text for t in p),
+            min(t.score for t in p) >= cfg.min_text_score,
+        )
+        if p
+        else None
         for p in parts
     ]
     if all(names):
@@ -214,7 +230,7 @@ def read_names(
     if axis and not axis.doubts and len(centers) > 1:  # years or indexes with some labels left out
         values = [axis.scale.to_value(c) for c in centers]
         step = float(np.median(np.abs(np.diff(values))))
-        whole = all(abs(v - round(v)) < 0.2 for v in values) and step > 0.8
+        whole = all(abs(v - round(v)) < 0.35 for v in values) and step > 0.8
         guess = [format_number(v, 1 if whole else step) for v in values]
         return [n if n and not whole else Name(g, whole) for n, g in zip(names, guess, strict=True)]
     return [n or Name("", False) for n in names]
