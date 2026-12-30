@@ -13,10 +13,14 @@ function Test-Python($exe) {
 function Find-Python {
     $found = @()
     if (Get-Command py -ErrorAction SilentlyContinue) {
+        # both sides in UTF-8, or a user name with an accent would arrive broken
+        $before = [Console]::OutputEncoding
+        try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
         foreach ($v in "3.13", "3.12", "3.11") {
-            $path = & py "-$v" -c "import sys; print(sys.executable)" 2>$null
+            $path = & py "-$v" -X utf8 -c "import sys; print(sys.executable)" 2>$null
             if ($LASTEXITCODE -eq 0 -and $path) { $found += $path }
         }
+        try { [Console]::OutputEncoding = $before } catch { }
     }
     $found += Get-Command python -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }
     $found += Get-ChildItem "$env:APPDATA\uv\python\cpython-3.1[123]*\python.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }

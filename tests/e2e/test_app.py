@@ -402,3 +402,136 @@ def test_accepting_can_be_cancelled_or_stopped(start: Open) -> None:
     page.locator("#batchStop").click()
     expect(page.locator("#batchDlg h2")).to_have_text("Validação interrompida", timeout=30000)
     expect(thumb(page, 2)).to_have_attribute("title", re.compile("Não lido"))
+
+
+def saved(page: Page) -> None:
+    """Wait until nothing is left to save."""
+    page.wait_for_timeout(300)
+    page.wait_for_function("!Object.keys(localStorage).some(k => k.startsWith('unsaved:'))")
+
+
+def second_tab(page: Page, i: int = 0) -> Page:
+    other = page.context.new_page()
+    other.goto(page.url)
+    expect(other.locator("#count")).to_be_visible()
+    other.locator("#toCheck").click()
+    return other
+
+
+def open_check(start: Open, name: str = "benchmarks") -> Page:
+    page = start(name)
+    crop(page, 0)
+    expect(cell(page, 0, 0)).to_be_visible()
+    return page
+
+
+@pytest.mark.parametrize("change", ["title", "name", "drawing", "marks"])
+def test_restoring_asks_whatever_was_done_by_hand(start: Open, change: str) -> None:
+    page = open_check(start, "countries")
+    if change == "title":
+        page.locator("#checkTitle").fill("Outro título")
+    elif change == "name":
+        page.locator('[data-name="r0"]').fill("Outro nome")
+    elif change == "drawing":
+        page.locator("#go3d").click()
+        expect(page.locator("#count")).to_be_visible()
+        page.keyboard.press("d")
+        page.mouse.move(600, 420)
+        page.mouse.down()
+        page.mouse.move(760, 500, steps=6)
+        page.mouse.up()
+        page.keyboard.press("d")
+        page.wait_for_timeout(400)
+    else:
+        page.locator("#manualBtn").click()
+        page.locator("#rowNames").fill("um\ndois")
+        page.locator("#colNames").fill("valor")
+        for y in (0.3, 0.6):
+            box = page.locator("#sheet").bounding_box()
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] * y)
+        page.locator("#finish").click()
+        expect(page.locator("#go3d")).to_be_enabled()
+    saved(page)
+    page.reload()  # on another visit too
+    expect(page.locator("#count")).to_be_visible()
+    page.locator("#toCheck").click()
+    page.locator("#restore").click()
+    expect(page.locator("dialog h2")).to_have_text("Restaurar a leitura?")
+    page.locator("dialog button", has_text="Cancelar").click()
+
+
+def test_marking_over_corrections_asks_first(start: Open) -> None:
+    page = open_check(start, "benchmarks")
+    cell(page, 0, 0).fill("12")
+    page.locator("#manualBtn").click()
+    page.locator("#finish").click()
+    expect(page.locator("dialog h2")).to_have_text("Usar a marcação?")
+    page.locator("dialog button", has_text="Cancelar").click()
+    page.locator("#manualBtn").click()
+    expect(cell(page, 0, 0)).to_have_value("12")
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_two_tabs_never_overwrite_each_other_silently(start: Open, keep: bool, request) -> None:
+    page = open_check(start)
+    saved(page)
+    other = second_tab(page)
+    cell(page, 0, 0).fill("77")
+    saved(page)
+    cell(other, 0, 1).fill("88")
+    expect(other.locator("dialog h2")).to_have_text("Este gráfico mudou em outra aba")
+    shot(other, request, "two-tabs")
+    other.locator("dialog button", has_text="desta aba" if keep else "da outra aba").click()
+    expect(other.locator("dialog")).to_have_count(0)
+    if keep:
+        expect(cell(other, 0, 1)).to_have_value("88")
+    else:
+        expect(cell(other, 0, 0)).to_have_value("77")
+    saved(other)
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")  # back in the first tab
+    if keep:
+        expect(cell(page, 0, 1)).to_have_value("88")
+    expect(cell(page, 0, 0)).to_have_value(cell(other, 0, 0).input_value())
+    other.close()
+
+
+@pytest.mark.parametrize("name", ["benchmarks", "drivers"])
+def test_closing_right_after_an_edit_loses_nothing(start: Open, name: str) -> None:
+    page = open_check(start, name)
+    saved(page)
+    field = page.locator(".cell").first
+    field.fill("1,234")
+    page.reload()
+    expect(page.locator("#count")).to_be_visible()
+    page.locator("#toCheck").click()
+    expect(page.locator(".cell").first).to_have_value("1,234")
+
+
+def test_a_failed_save_is_sent_later(start: Open) -> None:
+    page = open_check(start)
+    saved(page)
+    page.route("**/work/**", lambda r: r.abort() if r.request.method == "PUT" else r.continue_())
+    cell(page, 0, 0).fill("55")
+    expect(page.locator("#toast")).to_contain_text("Não deu para salvar")
+    page.unroute("**/work/**")
+    page.reload()
+    expect(page.locator("#count")).to_be_visible()
+    page.locator("#toCheck").click()
+    expect(cell(page, 0, 0)).to_have_value("55")
+
+
+def test_the_line_over_the_bars_is_announced(start: Open) -> None:
+    page = start("growth")
+    page.locator('[data-a="overlaid"]').click()
+    expect(page.locator(".notice-row")).to_contain_text("uma linha sobre as barras")
+
+
+def test_the_same_picture_twice(page: Page, start: Open, folder: Path) -> None:
+    for i in (1, 2):
+        shutil.copy(FIGURES / "benchmarks.png", folder / f"{i}-benchmarks.png")
+    start("benchmarks")
+    expect(page.locator(".thumb")).to_have_count(3)
+    for i in (1, 2, 0):
+        page.keyboard.press("PageDown")
+        expect(thumb(page, i)).to_have_attribute("aria-current", "true")
+        expect(page.locator('.thumb[aria-current="true"]')).to_have_count(1)

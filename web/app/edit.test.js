@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { toView } from '../viewer/layout.js';
-import { addLine, addPoint, adjustAxis, cellAt, confirmValue, eraseValue, extremes, lineRows, newWork, removeLine, rename, reviewAccepted, setValue, toPixel, toValue } from './edit.js';
+import { addLine, addPoint, adjustAxis, cellAt, confirmValue, eraseValue, extremes, hasHandWork, lineRows, newWork, removeLine, rename, reviewAccepted, setValue, toPixel, toValue } from './edit.js';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
 const axis = (anchors, more = {}) => ({ lo: 0, hi: 100, log: false, suffix: '', ticks: [0, 50, 100], label: '', anchors, ...more });
@@ -140,6 +140,36 @@ test('curves share a table only when they were read at the same x', () => {
   const xs = Array.from({ length: 101 }, (_, i) => i / 10), long = rows(lines([['a', xs, xs, false], ['b', xs.slice(0, 60), xs, false]]));
   assert.deepEqual(long.rows.map(r => r.x), [0, 5, 10]);
   assert.deepEqual(long.rows[2].at, [100, null]); // the second curve ends before x = 10
+});
+
+test('dragging the axis of stacked bars pixel by pixel gives what one jump gives', () => {
+  const stacked = () => {
+    const work = bars([[20, 10], [40, 5], [12, 30]]);
+    work.stacking = 'stacked';
+    work.chart.values.forEach(([a, b]) => { b.box = [0, a.box[1] - 4 * b.v, 10, a.box[1]]; });
+    return work;
+  };
+  const slow = stacked(), fast = stacked();
+  for (let p = 499; p >= 460; p--) adjustAxis(slow, 'y', { anchors: [[p, 0], [100, 100]] });
+  adjustAxis(fast, 'y', { anchors: [[460, 0], [100, 100]] });
+  slow.chart.values.flat().forEach((cell, i) => near(cell.v, fast.chart.values.flat()[i].v, 1e-6));
+  near(fast.chart.values[0][1].v, 10 * 400 / 360, 1e-6);
+});
+
+test('a typed x stays when the axis moves, and the points stay in order', () => {
+  const work = lines([['a', [2, 4, 8], [1, 2, 3]]]);
+  addPoint(work, 0, 5, 9);
+  work.strokes = { lines: [stroke([[0, 2]])] }; // over the typed point
+  adjustAxis(work, 'x', { anchors: [[0, 0], [100, 20]] });
+  assert.deepEqual(work.chart.curves[0].points.map(p => [p.x, p.y.v]), [[4, 1], [5, 9], [8, 2], [16, 3]]);
+  assert.deepEqual(work.strokes.lines[0].parts, [[0, 1]]);
+});
+
+test('what was done by hand is known, whatever it was', () => {
+  assert.equal(hasHandWork(null), false);
+  assert.equal(hasHandWork(bars([[1]])), false);
+  const all = [w => { w.touched = true; }, w => { w.strokes = { bars: [stroke([[0, 0]])] }; }, w => { w.chart.values[0][0].source = 'manual'; }, w => setValue(w, 0, 0, 3)];
+  for (const change of all) { const work = bars([[1]]); change(work); assert.equal(hasHandWork(work), true); }
 });
 
 test('extremes skip empty points', () => {

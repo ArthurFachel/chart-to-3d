@@ -29,7 +29,7 @@ export function mountManual({ panel, sheet, box, image, chart, kind, done, reren
     rows: same?.kind === 'bars' ? same.rows : ['1', '2', '3'],
     cols: same?.kind === 'bars' ? same.cols.map((c, i) => c || `série ${i + 1}`) : ['valor'],
     tops: [],
-    grid: { x0: first?.[0] ?? x0 + 0.15 * w, y0: first?.[1] ?? y0 + 0.15 * t, x1: last?.[2] ?? x0 + 0.8 * w, y1: last?.[3] ?? y0 + 0.85 * t, rows: same?.rows?.length || 5, cols: same?.cols?.length || 5, lo: '', hi: '' },
+    grid: { x0: first?.[0] ?? x0 + 0.15 * w, y0: first?.[1] ?? y0 + 0.15 * t, x1: last?.[2] ?? x0 + 0.8 * w, y1: last?.[3] ?? y0 + 0.85 * t, rows: same?.rows?.length || 5, cols: same?.cols?.length || 5, lo: '', hi: '', lighter: 'low' },
     curves: (same?.kind === 'lines' ? same.curves.map(c => ({ name: c.name, color: c.color, points: [] })) : [{ name: 'curva 1', color: COLORS[0], points: [] }]),
     curve: 0, error: '', busy: false,
   };
@@ -79,7 +79,8 @@ export function mountManual({ panel, sheet, box, image, chart, kind, done, reren
     const limit = (label, key) => h('label', {}, label, h('input', { class: 'field', inputmode: 'decimal', id: `grid-${key}`, value: st.grid[key], oninput: e => { st.grid[key] = e.target.value; e.target.setAttribute('aria-invalid', String(!!e.target.value.trim() && Number.isNaN(parseNumber(e.target.value)))); } }));
     return [section(1, 'Enquadre a matriz', false, h('p', { class: 'muted' }, 'Arraste os quatro cantos até a borda das células.')),
       section(2, 'Informe o tamanho', false, h('p', { class: 'muted' }, 'As linhas laranja precisam cair entre as células.'), h('div', { class: 'pair' }, count('Linhas', 'rows'), count('Colunas', 'cols'))),
-      section(3, 'Informe a escala de cores', false, h('p', { class: 'muted' }, 'Use o menor e o maior número da escala ao lado da matriz. Se as células têm números escritos, deixe vazio.'), h('div', { class: 'pair' }, limit('Mínimo', 'lo'), limit('Máximo', 'hi')))];
+      section(3, 'Informe a escala de cores', false, h('p', { class: 'muted' }, 'Escreva o valor em cada ponta da barra de cores. A ponta pode passar do último número escrito. Se as células têm números, deixe vazio.'), h('div', { class: 'pair' }, limit('Ponta de baixo', 'lo'), limit('Ponta de cima', 'hi'),
+        h('label', { style: { gridColumn: '1 / -1' } }, 'Sem barra de cores, a célula mais clara é', h('select', { class: 'field', id: 'grid-lighter', onchange: e => { st.grid.lighter = ['low', 'high'][e.target.selectedIndex]; } }, h('option', { selected: st.grid.lighter === 'low' }, 'O menor valor'), h('option', { selected: st.grid.lighter === 'high' }, 'O maior valor')))))];
   }
   function clicksOfBars() {
     const n = st.tops.length, all = total(), name = i => `${st.rows[Math.floor(i / st.cols.length)]}, ${st.cols[i % st.cols.length]}`;
@@ -161,7 +162,7 @@ export function mountManual({ panel, sheet, box, image, chart, kind, done, reren
     if (st.kind === 'bars') return { kind: 'bars', title, axis: axis(st.y), horizontal: st.across, rows: st.rows, cols: st.cols, colors: same?.colors.length === st.cols.length ? same.colors : st.cols.map((_, i) => COLORS[i % COLORS.length]), tops: st.tops };
     if (st.kind === 'lines') return { kind: 'lines', title, x_axis: axis(st.x), y_axis: axis(st.y), curves: st.curves.filter(c => c.points.length) };
     const g = st.grid, limits = [g.lo, g.hi].map(v => parseNumber(v));
-    return { kind: 'matrix', title, grid: [g.x0, g.y0, g.x1, g.y1], rows: g.rows, cols: g.cols, limits: limits.every(Number.isFinite) && limits[0] !== limits[1] ? limits : null };
+    return { kind: 'matrix', title, grid: [g.x0, g.y0, g.x1, g.y1], rows: g.rows, cols: g.cols, limits: limits.every(Number.isFinite) && limits[0] !== limits[1] ? limits : null, lighter: g.lighter };
   }
   async function finish() {
     st.busy = true;

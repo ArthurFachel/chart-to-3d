@@ -34,7 +34,7 @@ export const api = {
   accept: (id, stacking) => call('POST', `${image(id)}/accept`, { stacking }),
   works: id => call('GET', `${image(id)}/work`),
   load: (id, panel) => call('GET', `${image(id)}/work/${panel}`),
-  save: (id, panel, work, leaving) => call('PUT', `${image(id)}/work/${panel}`, work, { keepalive: !!leaving }),
+  save: (id, panel, work, base, leaving) => call('PUT', `${image(id)}/work/${panel}?base=${encodeURIComponent(base)}`, work, { keepalive: !!leaving }),
 };
 
 const ERRORS = {
@@ -44,6 +44,7 @@ const ERRORS = {
   folder_not_found: 'Esta pasta não existe. Confira o caminho ou use “Escolher pasta”.',
   no_permission: 'O Windows não deixou abrir esta pasta. Escolha outra.',
   not_saved: 'As últimas mudanças ainda não foram salvas, então o arquivo sairia desatualizado. Tente de novo.',
+  cannot_save: 'O Windows não deixou gravar. A mudança ficou guardada no navegador.',
   bad_box: 'Este recorte é pequeno demais. Desenhe um maior.',
 };
 export const errorText = error => ERRORS[error.code] || 'Algo deu errado no programa. Tente de novo.';

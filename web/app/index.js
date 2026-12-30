@@ -4,11 +4,12 @@ import { h, typing } from '../viewer/dom.js';
 import { icon, installIcons } from '../viewer/icons.js';
 import { keysDialog, mountViewer } from '../viewer/index.js';
 import { depthOrder, toView } from '../viewer/layout.js';
-import { ApiError, api, errorText } from './api.js';
+import { api, errorText } from './api.js';
 import { openBatch } from './batch.js';
 import { mountCheck } from './check.js';
 import { newWork } from './edit.js';
 import { openExport } from './export.js';
+import { createSaver } from './saving.js';
 import { askScreen, cropScreen, errorScreen, failureScreen, failureText, folderScreen, readable, readingScreen, unsupportedScreen } from './screens.js';
 import './app.css';
 
@@ -48,38 +49,31 @@ async function guard(mine, action, again) {
 
 /* ---------- Saving ---------- */
 
-let waiting = null, timer = 0, queue = Promise.resolve();
+const saver = createSaver({
+  saved(id, status) {
+    for (const image of S.folder.images) if (image.id === id) image.status = status;
+    paintThumbs();
+  },
+  failed: error => toast(`Não deu para salvar. ${errorText(error)}`),
+  keepMine: () => ask('Este gráfico mudou em outra aba', 'Só uma das versões pode ficar salva. A outra será perdida.', 'Manter a desta aba', 'Usar a da outra aba'),
+  reopen(id, panel) { if (S.work && S.ref?.id === id && S.panel === panel) { S.work = null; openSaved(panel, S.name === '3d'); } },
+});
 function save() {
-  if (!S.work) return;
-  waiting = { id: S.ref.id, panel: S.panel, work: S.work };
-  clearTimeout(timer);
-  timer = setTimeout(flush, 250);
+  if (S.work) saver.save(S.ref.id, S.panel, S.work);
 }
-function flush(leaving = false) {
-  if (!waiting) return;
-  const { id, panel, work } = waiting, body = structuredClone(work);
-  waiting = null;
-  clearTimeout(timer);
-  // one after the other, so that an older version never lands on top of a newer one
-  const send = async () => {
-    try {
-      const status = await api.save(id, panel, body, leaving);
-      const image = S.folder.images.find(i => i.id === id);
-      if (image) { image.status = status; paintThumb(image); }
-    } catch (error) {
-      toast(`Não deu para salvar. ${errorText(error)}`);
-      if (!waiting && S.work && S.ref?.id === id && S.panel === panel) waiting = { id, panel, work: S.work }; // goes with the next change
-    }
-  };
-  if (leaving === true) send(); else queue = queue.then(send);
-}
-/** Everything on disk, or an error: an export must never carry an older version. */
-async function settled() {
-  flush();
-  await queue;
-  if (waiting) throw new ApiError('not_saved');
-}
-addEventListener('pagehide', () => flush(true));
+const flush = () => saver.flush();
+const settled = () => saver.settled(S.ref?.id, S.panel);
+addEventListener('pagehide', () => { screen?.flush?.(); saver.flush(true); });
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+
+/** Back in this tab: show what another one saved meanwhile, before anything here is changed. */
+document.addEventListener('visibilitychange', async () => {
+  const { ref, panel, work } = S, mine = turn;
+  if (document.hidden || !work || !saver.idle() || !['check', '3d'].includes(S.name) || screen?.busy?.()) return;
+  await saver.done();
+  const now = await api.load(ref.id, panel).catch(() => null);
+  if (now && !stale(mine) && saver.idle() && S.work === work && !saver.isCurrent(ref.id, panel, now)) { S.work = null; openSaved(panel, S.name === '3d'); }
+});
 
 /* ---------- Strip of images ---------- */
 
@@ -100,21 +94,23 @@ function collapse(closed = !strip.classList.contains('closed')) {
 }
 const STATE = { unread: ['', 'circle-dashed', 'Não lido'], check: ['doubt', 'triangle-alert', ''], accepted: ['', 'check', 'Aceito sem conferir'], done: ['done', 'check', 'Conferido'], unsupported: ['', 'ban', 'Sem suporte'] };
 
-function paintThumb(image) {
-  const thumb = items.querySelector(`[data-id="${image.id}"]`), [cls, ic, text] = STATE[image.status.state], n = image.status.doubts, full = text || `${n} para conferir`;
+/** The same picture may be in the folder twice, with one id, so thumbnails go by position. */
+function paintThumb(image, i) {
+  const thumb = items.children[i], [cls, ic, text] = STATE[image.status.state], n = image.status.doubts, full = text || `${n} para conferir`;
   if (!thumb) return;
   thumb.title = `${image.name}: ${full}`;
   thumb.setAttribute('aria-label', `${image.name}, ${full}`);
   thumb.querySelector('.state').replaceWith(h('span', { class: `state ${cls}` }, icon(ic), cls === 'doubt' && String(n)));
-  if (image.id === S.ref?.id) thumb.setAttribute('aria-current', 'true'); else thumb.removeAttribute('aria-current');
+  if (image === S.ref) thumb.setAttribute('aria-current', 'true'); else thumb.removeAttribute('aria-current');
 }
+const paintThumbs = () => S.folder.images.forEach(paintThumb);
 function paintStrip() {
   const { path, images } = S.folder;
   folderName.textContent = path?.split(/[\\/]/).filter(Boolean).at(-1) || '';
   folderCount.textContent = `${images.length} ${images.length === 1 ? 'imagem' : 'imagens'}`;
   items.replaceChildren(...images.map(i => h('button', { type: 'button', class: 'thumb', 'data-id': i.id, onclick: () => openImage(i) },
     h('i', {}, h('img', { src: api.file(i.id), alt: '', loading: 'lazy', decoding: 'async' })), h('span', { class: 'cap' }, h('span', {}, i.name), h('span', { class: 'state' })))));
-  images.forEach(paintThumb);
+  paintThumbs();
 }
 
 /* ---------- Folder ---------- */
@@ -123,6 +119,7 @@ function setFolder(folder) {
   S.folder = folder;
   S.ref = S.work = null;
   paintStrip();
+  saver.recover(folder.images.map(i => i.id));
   if (folder.images.length) openImage(folder.images[0]); else showFolder();
 }
 function showFolder() {
@@ -143,8 +140,8 @@ async function acceptAll() {
     run: async (image, stacking) => {
       if (S.work) { leave('batch'); S.work = null; await settled(); }
       const got = await api.accept(image.id, stacking);
-      image.status = got.status;
-      paintThumb(image);
+      for (const same of S.folder.images) if (same.id === image.id) same.status = got.status;
+      paintThumbs();
       return got;
     },
     done: ran => { if (ran) openImage(S.ref || S.folder.images[0]); },
@@ -167,9 +164,10 @@ const boxOf = id => id.split('-').map(Number);
 async function openImage(ref, drawing = false) {
   const mine = leave('loading'), again = () => openImage(ref, drawing), src = api.file(ref.id), fresh = S.image?.id !== ref.id;
   Object.assign(S, { ref, work: null, box: null, panel: null, kind: null }, fresh ? { panels: null, image: null } : {});
-  S.folder.images.forEach(paintThumb);
+  paintThumbs();
   items.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  await queue; // a save of this image may still be on its way
+  await saver.recover([ref.id]); // a save of this image may still be on its way, or have failed
+  if (stale(mine)) return;
   const got = await guard(mine, async () => ({ size: S.image || await measure(src), saved: await api.works(ref.id) }), again);
   if (!got || stale(mine)) return;
   S.image = { id: ref.id, name: ref.name, src, width: got.size.width, height: got.size.height };
@@ -187,7 +185,7 @@ async function findPanels(mine, again) {
   S.panels = found.panels;
   if (found.panels.length && !found.panels.some(p => readable(p.kind)) && S.ref.status.state === 'unread') {
     S.ref.status = { state: 'unsupported', doubts: 0 };
-    paintThumb(S.ref);
+    paintThumbs();
   }
   return true;
 }
@@ -196,7 +194,7 @@ const cropNumber = () => { const i = S.panels?.findIndex(p => p.id === S.panel) 
 async function showCrop(drawing = false) {
   const mine = leave('crop');
   if (!(await findPanels(mine, () => showCrop(drawing)))) return;
-  await queue;
+  await saver.done();
   const saved = await guard(mine, () => api.works(S.ref.id), () => showCrop(drawing));
   if (!saved || stale(mine)) return;
   S.saved = saved;
@@ -212,6 +210,7 @@ async function showCrop(drawing = false) {
 async function openSaved(panel, direct) {
   const mine = leave('loading'), again = () => openSaved(panel, direct), work = await guard(mine, () => api.load(S.ref.id, panel), again);
   if (stale(mine) || work === undefined) return;
+  saver.loaded(S.ref.id, panel, work);
   if (!work) { read(boxOf(panel)); return; } // the saved file was damaged and set aside
   if (work.chart.kind === 'lines' && !work.order.length) work.order = depthOrder(toView(work.chart)); // read by “Validar todas”
   Object.assign(S, { panel, work, box: work.box, kind: work.chart.kind });
@@ -250,11 +249,11 @@ function showUnsupported(box, kind) {
 
 /* ---------- Check and 3D ---------- */
 
-function ask(title, text, action) {
+function ask(title, text, action, cancel = 'Cancelar') {
   return new Promise(done => {
     const dialog = h('dialog', { 'aria-labelledby': 'askH', onclose: () => { const yes = dialog.returnValue === 'ok'; dialog.remove(); done(yes); } }, h('form', { method: 'dialog' },
       h('header', {}, h('h2', { id: 'askH' }, title)), h('div', { class: 'body' }, h('p', {}, text)),
-      h('footer', {}, h('button', { class: 'btn quiet', value: 'cancel', autofocus: true }, 'Cancelar'), h('button', { class: 'btn primary', value: 'ok' }, action))));
+      h('footer', {}, h('button', { class: 'btn quiet', value: 'cancel', autofocus: true }, cancel), h('button', { class: 'btn primary', value: 'ok' }, action))));
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -309,7 +308,7 @@ async function show3d() {
 /* ---------- Keyboard ---------- */
 
 function neighbour(d) {
-  const { images } = S.folder, i = images.findIndex(q => q.id === S.ref?.id);
+  const { images } = S.folder, i = images.indexOf(S.ref);
   return images.length > 1 && i >= 0 ? images[(i + d + images.length) % images.length] : null;
 }
 document.addEventListener('keydown', e => {

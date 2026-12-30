@@ -1,6 +1,7 @@
 """The local server. It listens on this computer only and refuses requests from other sites."""
 
 import asyncio
+import logging
 import mimetypes
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
@@ -21,8 +22,9 @@ from chart_to_3d.model import Box, Kind, Reading, Stacking
 from chart_to_3d.readers.crop import read_crop, read_marks
 from chart_to_3d.session import Session, UnknownImage, panel_id, pick_folder
 from chart_to_3d.settings import Settings
-from chart_to_3d.store import BadId, Status, Store, Work
+from chart_to_3d.store import BadId, ChangedElsewhere, Status, Store, Work
 
+log = logging.getLogger(__name__)
 APP_NAME = "chart-to-3d"
 STATIC = Path(__file__).parent / "static"
 _LOCAL = {"127.0.0.1", "localhost"}
@@ -221,11 +223,17 @@ def create_app(settings: Settings) -> FastAPI:
         session.file(image_id)
         return session.store.load(image_id, panel)
 
-    @app.put("/api/images/{image_id}/work/{panel}")
-    def save(image_id: str, panel: str, work: Work) -> Status:
+    @app.put("/api/images/{image_id}/work/{panel}", response_model=Status)
+    def save(image_id: str, panel: str, work: Work, base: str = "") -> Status | JSONResponse:
         """Saving works even if the image was deleted meanwhile, so nothing is lost."""
         session.known(image_id)
-        session.store.save(image_id, panel, work)
+        try:
+            session.store.save(image_id, panel, work, base)
+        except ChangedElsewhere:
+            return _error(409, "changed_elsewhere")
+        except OSError:
+            log.exception("could not save")
+            return _error(500, "cannot_save")
         return session.store.status(image_id)
 
     @app.get("/api/images/{image_id}/export/{panel}", response_class=HTMLResponse)

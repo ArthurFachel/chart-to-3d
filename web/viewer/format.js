@@ -1,6 +1,8 @@
 /* Numbers and texts in Portuguese. Pure functions, no DOM. */
 
 const pt = (v, options) => v.toLocaleString('pt-BR', options);
+/** Six decimals would turn a very small number into zero. */
+const tiny = v => v !== 0 && Math.abs(v) < 1e-4 && { maximumSignificantDigits: 6 };
 
 /** Decimals that a measured value deserves: about 1% of the range it was read from. */
 export function decimals(view, range) {
@@ -19,15 +21,17 @@ export function formatValue(view, cell, dec) {
 }
 
 export function numberText(view, cell, dec) {
-  if (cell.edited) return pt(cell.v, { maximumFractionDigits: 6 });
+  if (cell.edited) return pt(cell.v, tiny(cell.v) || { maximumFractionDigits: 6 });
   if (view.log) return pt(cell.v, { maximumSignificantDigits: 3 });
   const rounded = +cell.v.toFixed(dec);
   return pt(rounded === 0 ? 0 : rounded, { minimumFractionDigits: dec, maximumFractionDigits: dec });
 }
 
 /** x without a thousands mark, because it may be a year. */
-export const formatX = (x, span = 1) =>
-  pt(+x.toFixed(Math.max(0, 3 - Math.floor(Math.log10(span || 1)))), { useGrouping: false, maximumFractionDigits: 6 });
+export function formatX(x, span = 1) {
+  const rounded = +x.toFixed(Math.min(20, Math.max(0, 3 - Math.floor(Math.log10(span || 1)))));
+  return rounded === 0 && x !== 0 && Math.abs(x) > 1e-9 * span ? pt(x, { maximumSignificantDigits: 3 }) : pt(rounded, { useGrouping: false, ...(tiny(rounded) || { maximumFractionDigits: 6 }) });
+}
 
 export const tickText = (view, t) =>
   (view.log ? pt(t, { maximumSignificantDigits: 3 }) : pt(+t.toPrecision(12), { maximumFractionDigits: 6 })) + view.unit;
@@ -44,11 +48,13 @@ export function parseNumber(text, thousands = false) {
 const DOUBTS = {
   name_ocr: v => `O nome d${{ bars: 'a barra', matrix: 'a célula', lines: 'a curva' }[v.kind]} foi lido com pouca certeza.`,
   number_ocr: () => 'O número foi lido com pouca certeza.',
-  irregular_ticks: () => 'As marcas do eixo não são regulares.',
+  irregular_ticks: v => (v.log && v.kind === 'bars' ? 'O eixo é logarítmico. Confira a altura da barra.' : 'As marcas do eixo não são regulares.'),
   edge_hidden: () => 'A borda da barra está encoberta.',
   tiny_bar: () => 'A barra tem menos de 3 pixels de altura na imagem.',
   legend_color: () => 'A cor é diferente da cor da legenda.',
   scale_color: () => 'A cor está longe da escala.',
+  maybe_empty: () => 'A célula tem a cor do fundo. Ela pode estar vazia.',
+  limits_vs_scale: () => 'Os números informados não batem com os da escala.',
   axis_vs_printed: () => 'O número escrito e o eixo não batem.',
   color_vs_printed: () => 'O número escrito e a cor não batem.',
   same_color: () => 'Duas curvas da mesma cor se cruzam.',

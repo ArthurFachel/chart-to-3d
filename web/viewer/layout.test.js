@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { doubtList, doubtText, formatValue, decimals, parseNumber } from './format.js';
+import { doubtList, doubtText, formatValue, formatX, decimals, parseNumber } from './format.js';
 import { boxes, depthOrder, labelStride, makeLayout, ribbon, shortNames, surface, toView, valueRange } from './layout.js';
 
 const NONE = { rows: [], cols: [], cells: [], solo: null };
@@ -112,6 +112,10 @@ test('the range holds every value, in round steps', () => {
   }
   assert.equal(valueRange(curves([['a', [92, 97]]], { lo: 90 })).lo, 92);
   assert.equal(valueRange(curves([['a', [-0.05, 40]]], { lo: -2 })).lo, 0);
+  const matrix = values => ({ ...table('matrix', values), axisLow: 70 });
+  assert.equal(valueRange(matrix([[72, 95]])).lo, 70);
+  assert.equal(formatX(0.00001, 1), '0,00001');
+  assert.equal(formatX(0, 1), '0');
 });
 
 test('one curve, one point and one bar do not break the layout', () => {

@@ -39,11 +39,15 @@ class Value(BaseModel):
     accepted: list[Doubt] = []
     """Doubts the user accepted without looking. Kept apart so that they can be reviewed later."""
     edited: bool = False
+    on_top: bool | None = None
+    """Stacked bars: this part starts on another one. Settled before the first change to the axis."""
     box: Box | None = None
 
 
 class Point(BaseModel):
     x: float
+    typed: bool = False
+    """`x` was typed, not measured, so moving the axis does not change it."""
     y: Value
 
 

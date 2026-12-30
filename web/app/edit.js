@@ -41,13 +41,20 @@ export function adjustAxis(work, which, change) {
   if (!usableAxis(next)) return false;
   const again = v => toValue(next, toPixel(old, v)), tidy = v => +again(v).toPrecision(6);
   if (which === 'x') {
-    for (const curve of chart.curves) for (const point of curve.points) point.x = again(point.x);
+    chart.curves.forEach((curve, r) => {
+      for (const point of curve.points) if (!point.typed) point.x = again(point.x);
+      const from = curve.points.map((_, i) => i).sort((a, b) => curve.points[a].x - curve.points[b].x);
+      if (from.every((at, i) => at === i)) return;
+      curve.points = from.map(i => curve.points[i]); // a typed x stays, so the others may pass it
+      shiftStrokes(work, 'c', q => (q[0] === r ? [r, from.indexOf(q[1])] : q));
+    });
   } else {
+    settleStack(work, old);
     for (const cell of toView(chart).values.flat()) {
       if (cell.v == null || cell.edited || !['axis', 'manual'].includes(cell.source)) continue;
       if (chart.kind === 'bars' && !cell.box) continue; // a bar that is not in the image stays zero
       if (old.log && cell.v <= 0) continue;
-      cell.v = isUpperPart(work, old, cell) ? cell.v * slope(next) / slope(old) : again(cell.v);
+      cell.v = cell.on_top && !old.log ? cell.v * slope(next) / slope(old) : again(cell.v);
     }
   }
   next.lo = tidy(old.lo > 0 || !old.log ? old.lo : old.anchors[0][1]);
@@ -61,12 +68,22 @@ export function adjustAxis(work, which, change) {
 
 const slope = ({ anchors: [[p0, v0], [p1, v1]] }) => (v1 - v0) / (p1 - p0);
 
-/** A stacked part that starts on top of another one is worth its own length, not the height of its end. */
-function isUpperPart(work, axis, cell) {
-  if (work.stacking !== 'stacked' || axis.log) return false;
-  const zero = toPixel(axis, 0), edges = work.chart.horizontal ? [cell.box[0], cell.box[2]] : [cell.box[1], cell.box[3]];
-  return Math.min(...edges.map(e => Math.abs(e - zero))) > 1.5 && Math.abs(Math.abs(edges[0] - edges[1]) - Math.abs(toPixel(axis, cell.v) - zero)) < 3;
+/**
+ * A stacked part that starts on top of another one is worth its own length, not the height of its end.
+ * Which parts do is decided once, from the boxes: an axis on its way to the right place cannot tell.
+ */
+function settleStack({ chart, stacking }, axis) {
+  if (stacking !== 'stacked' || axis.log) return;
+  const zero = toPixel(axis, 0), middle = ({ box }) => (chart.horizontal ? box[0] + box[2] : box[1] + box[3]) / 2 - zero;
+  for (const row of chart.values) {
+    const parts = row.filter(c => c.box);
+    for (const cell of parts) cell.on_top ??= parts.some(o => o !== cell && middle(o) * middle(cell) > 0 && Math.abs(middle(o)) < Math.abs(middle(cell)));
+  }
 }
+
+/** Would reading this chart again lose something that was done by hand? */
+export const hasHandWork = work => !!work && (!!work.touched || Object.values(work.strokes).some(list => list.length)
+  || toView(work.chart).values.flat().some(c => c.edited || c.source === 'manual'));
 
 /* ---------- Values ---------- */
 
@@ -156,7 +173,7 @@ export function addPoint(work, r, x, v, name = '') {
   if (at < 0) at = points.length;
   if (points[at]?.x === x) points[at].y = { ...y, box: points[at].y.box };
   else {
-    points.splice(at, 0, { x, y });
+    points.splice(at, 0, { x, typed: true, y });
     shiftStrokes(work, 'c', q => (q[0] === r && q[1] >= at ? [q[0], q[1] + 1] : q));
   }
   markStale(work);

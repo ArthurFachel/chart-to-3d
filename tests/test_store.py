@@ -1,6 +1,7 @@
 """Saved work survives renames, crashes and damaged files."""
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -9,9 +10,14 @@ from pydantic import ValidationError
 
 from chart_to_3d.folder import find_image, list_images
 from chart_to_3d.model import Curve, Point, Value
-from chart_to_3d.store import Camera, Hidden, Store, Stroke, Work, count_doubts
+from chart_to_3d.store import Camera, ChangedElsewhere, Hidden, Store, Stroke, Work, count_doubts
 
 IMAGE, PANEL = "a" * 64, "0-0-880-690"
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Store:
+    return Store(tmp_path)
 
 
 def _work(**changes) -> Work:
@@ -122,3 +128,30 @@ def test_last_folder_is_remembered(tmp_path: Path) -> None:
 def test_unknown_stroke_keys_are_rejected() -> None:
     with pytest.raises(ValidationError):
         _work(strokes={"other": []})
+
+
+def test_a_save_never_lands_on_the_work_of_another_tab(store: Store) -> None:
+    store.save(IMAGE, PANEL, _work(stamp="a-1"), "")
+    store.save(IMAGE, PANEL, _work(stamp="b-1"), "a-1")
+    with pytest.raises(ChangedElsewhere):
+        store.save(IMAGE, PANEL, _work(stamp="a-2"), "a-1")
+    assert store.load(IMAGE, PANEL).stamp == "b-1"
+
+
+def test_saves_of_one_tab_may_arrive_late_or_twice(store: Store) -> None:
+    store.save(IMAGE, PANEL, _work(stamp="a-1"), "")
+    store.save(IMAGE, PANEL, _work(stamp="a-3"), "a-1")
+    store.save(IMAGE, PANEL, _work(stamp="a-2"), "a-1")
+    store.save(IMAGE, PANEL, _work(stamp="a-3"), "a-1")
+    assert store.load(IMAGE, PANEL).stamp == "a-3"
+    store.save(IMAGE, PANEL, _work(stamp="a-10"), "a-1")  # the count is a number, not a text
+    assert store.load(IMAGE, PANEL).stamp == "a-10"
+
+
+def test_reading_and_saving_at_the_same_time(store: Store) -> None:
+    store.save(IMAGE, PANEL, _work())
+    with ThreadPoolExecutor(8) as pool:
+        jobs = [pool.submit(store.save, IMAGE, PANEL, _work()) for _ in range(40)]
+        jobs += [pool.submit(store.status, IMAGE) for _ in range(40)]
+        for job in jobs:
+            job.result()

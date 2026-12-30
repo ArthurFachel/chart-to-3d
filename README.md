@@ -54,6 +54,8 @@ Isso não garante o mesmo em outros estilos de gráfico. Limites conhecidos:
 - Em curvas de cores claras, fundo escuro e JPG comprimido, cerca de 0,3% dos pontos podem sair até 6% errados sem aviso.
 - Duas curvas da mesma cor que se cruzam ficam inteiras marcadas para conferir.
 - Barras sobrepostas e empilhadas são iguais na imagem, então o programa pergunta qual é o caso.
+- Matriz sem números e sem barra de cores é só uma estimativa pela claridade: tudo fica marcado para conferir.
+- Se a escala de cores passa pela cor do fundo, uma célula vazia é igual a uma com aquele valor. Ela fica marcada para conferir.
 
 ## Desenvolver
 

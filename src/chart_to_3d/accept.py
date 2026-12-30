@@ -1,11 +1,16 @@
 """Accept everything in an image without looking, at the user's own risk."""
 
+import logging
+from uuid import uuid4
+
 from pydantic import BaseModel
 
 from chart_to_3d.model import Chart, NeedsStacking, Stacking
 from chart_to_3d.readers.crop import read_crop
 from chart_to_3d.session import Opened, panel_id
-from chart_to_3d.store import Status, Store, Work
+from chart_to_3d.store import ChangedElsewhere, Status, Store, Work
+
+log = logging.getLogger(__name__)
 
 READABLE = ("bars", "matrix", "lines")
 
@@ -51,7 +56,11 @@ def accept_image(store: Store, image_id: str, opened: Opened, stacking: Stacking
     for name, work in reversed(works.items()):  # the last one saved is the one that opens: the first chart
         if work:
             accept_doubts(work.chart)
-            store.save(image_id, name, work)
+            base, work.stamp = work.stamp, f"{uuid4().hex}-0"
+            try:
+                store.save(image_id, name, work, base)
+            except ChangedElsewhere:  # corrected in a tab during the reading: that version stays
+                log.info("kept the version of another tab", extra={"panel": name})
             result.charts += 1
     if opened.panels and result.skipped == len(opened.panels):
         store.mark_unsupported(image_id)

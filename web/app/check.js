@@ -4,11 +4,11 @@ import { h, plural } from '../viewer/dom.js';
 import { decimals, doubtList, doubtText, formatValue, formatX, labelText, numberText, parseNumber, sourceText, stretch } from '../viewer/format.js';
 import { icon } from '../viewer/icons.js';
 import { toView, valueRange } from '../viewer/layout.js';
-import { addLine, addPoint, adjustAxis, canAdjust, confirmValue, eraseValue, extremes, lineRows, removeLine, rename, reviewAccepted, setValue, usableAxis } from './edit.js';
+import { addLine, addPoint, adjustAxis, canAdjust, confirmValue, eraseValue, extremes, hasHandWork, lineRows, removeLine, rename, reviewAccepted, setValue, usableAxis } from './edit.js';
 import { mountManual } from './manual.js';
 import { createSheet, paintBoxes, paintCurves, paintRulers } from './sheet.js';
 
-const NOTICES = { error_bars: 'barras de erro', negative_bars: 'barras negativas', band: 'faixa sombreada', second_axis: 'segundo eixo y' };
+const NOTICES = { line_over_bars: 'uma linha sobre as barras', error_bars: 'barras de erro', negative_bars: 'barras negativas', band: 'faixa sombreada', second_axis: 'segundo eixo y' };
 const LOG_ERROR = 'Eixo logarítmico não pode ter zero nem número negativo. Troque o número da linha 1.';
 const button = (props, ...children) => h('button', { type: 'button', class: 'btn', ...props }, ...children);
 const key = (r, c) => `${r}-${c}`;
@@ -22,7 +22,7 @@ export function axisRows(axes, changed) {
       class: 'field', inputmode: 'decimal', value: q[1] == null ? '' : formatX(q[1], Math.abs(q[1]) || 1), 'aria-label': `${axis.name}, linha ${i + 1}`, 'data-axis': `${axis.id}${i}`,
       onfocus: e => e.target.select(),
       oninput: e => {
-        const v = parseNumber(e.target.value), next = axis.anchors.map((a, j) => (j === i ? [a[0], v] : [...a]));
+        const v = parseNumber(e.target.value, true), next = axis.anchors.map((a, j) => (j === i ? [a[0], v] : [...a]));
         const ok = Number.isFinite(v) && changed(axis, { anchors: next }) !== false;
         e.target.setAttribute('aria-invalid', String(!ok));
       },
@@ -45,12 +45,12 @@ export function axisRows(axes, changed) {
  */
 export function mountCheck(root, item, on, start = {}) {
   const { work } = item;
-  let mode = start.mode || '', chosen = null, naming = null, curve = 0, view, dec, manual = null, dirty = false;
+  let mode = start.mode || '', chosen = null, naming = null, curve = 0, view, dec, manual = null;
   const lines = () => work.chart.kind === 'lines', matrix = () => work.chart.kind === 'matrix';
 
   /* ---------- Page ---------- */
   const $ = {};
-  $.title = h('input', { class: 'name', id: 'checkTitle', 'aria-label': 'Título do gráfico', placeholder: 'Gráfico sem título', oninput: e => { work.chart.title = e.target.value; on.save(); } });
+  $.title = h('input', { class: 'name', id: 'checkTitle', 'aria-label': 'Título do gráfico', placeholder: 'Gráfico sem título', oninput: e => { work.chart.title = e.target.value; changed(); } });
   $.axis = button({ id: 'axisBtn', class: 'btn hand', onclick: () => act.axis() }, icon('move-horizontal'), h('span', { class: 'txt' }, 'Ajustar eixo'));
   $.manual = button({ id: 'manualBtn', class: 'btn hand', title: 'Marcar à mão (M)', onclick: () => act.manual() }, icon('crosshair'), h('span', { class: 'txt' }, 'Marcar à mão'));
   $.restore = button({ id: 'restore', title: 'Restaurar leitura', onclick: () => on.restore() }, icon('rotate-ccw'), h('span', { class: 'txt' }, 'Restaurar leitura'));
@@ -82,7 +82,7 @@ export function mountCheck(root, item, on, start = {}) {
   const table = () => lineRows(view, curve);
   const tableColumns = r => { const t = table(); return t.rows.map(q => q.at[t.single ? 0 : r]).filter(c => c != null && (!t.single || r === curve)); };
   const inputOf = (r, c) => $.panel.querySelector(`.cell[data-k="${key(r, c)}"]`);
-  const changed = () => { dirty = true; on.save(); };
+  const changed = () => { work.touched = true; on.save(); };
 
   function render() {
     const byHand = mode === 'manual';
@@ -125,11 +125,11 @@ export function mountCheck(root, item, on, start = {}) {
       onchange: async e => {
         const [kind, answer] = all[e.target.selectedIndex];
         e.target.selectedIndex = now;
-        if (await losing('Trocar o tipo?', 'O gráfico será lido de novo e as correções feitas à mão serão perdidas.', 'Trocar')) on.reread(kind, answer);
+        if (await losing('Trocar o tipo?', 'O gráfico será lido de novo. As correções feitas à mão e os desenhos serão perdidos.', 'Trocar')) on.reread(kind, answer);
       },
     }, all.map((o, i) => h('option', { selected: i === now }, o[2])));
   }
-  const losing = (...question) => (dirty || view.values.flat().some(c => c.edited) ? on.confirm(...question) : true);
+  const losing = (...question) => (hasHandWork(work) ? on.confirm(...question) : true);
 
   const nameInput = (axis, i, text, what, color) => h('input', {
     class: 'name', value: text, title: text, placeholder: 'sem nome', 'aria-label': `Nome d${what} ${i + 1}`, 'data-name': `${axis}${i}`, style: color ? { borderBottom: `3px solid ${color}` } : {},
@@ -320,7 +320,9 @@ export function mountCheck(root, item, on, start = {}) {
   function startManual(kind) {
     mode = 'manual';
     chosen = naming = null;
-    manual = mountManual({ panel: $.panel, sheet, box: item.box, image: item.image, chart: work?.chart, kind, done: on.marked, rerender: render });
+    manual = mountManual({ panel: $.panel, sheet, box: item.box, image: item.image, chart: work?.chart, kind, rerender: render,
+      done: async marks => { if (await losing('Usar a marcação?', 'Ela substitui os valores, as correções e os desenhos que este gráfico já tem.', 'Usar marcação')) await on.marked(marks); },
+    });
   }
 
   function onKey(e) {
@@ -348,7 +350,8 @@ export function mountCheck(root, item, on, start = {}) {
       sheet.destroy();
       screen.remove();
     },
-    losing: () => (work ? losing('Restaurar a leitura?', 'As correções feitas à mão neste gráfico serão perdidas.', 'Restaurar') : true),
+    losing: () => losing('Restaurar a leitura?', 'As correções feitas à mão e os desenhos deste gráfico serão perdidos.', 'Restaurar'),
+    busy: () => mode === 'manual', // marks are not saved yet
     markError: text => manual?.error(text),
   };
 }

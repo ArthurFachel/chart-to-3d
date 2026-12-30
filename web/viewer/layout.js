@@ -63,7 +63,7 @@ export function valueRange(view) {
     return { lo, hi, log: true, ticks };
   }
   let lo = Math.min(0, ...all), hi = Math.max(0, ...all);
-  if (view.kind === 'lines' && all.length && Math.min(...all) > 0 && view.axisLow > 0) lo = Math.min(...all);
+  if (view.kind !== 'bars' && all.length && Math.min(...all) > 0 && view.axisLow > 0) lo = Math.min(...all);
   if (lo < 0 && lo > -0.01 * hi) lo = 0; // a zero read one pixel low
   if (hi - lo < EPS) hi = lo + 1;
   const step = niceStep((hi - lo) / 6), half = step / 2, room = 0.04 * (hi - lo);

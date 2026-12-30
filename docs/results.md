@@ -12,7 +12,7 @@
 | `matrix_plain`, light | matriz | 36 | 0 | 0 | 0% | 0.48% |
 | `matrix_plain`, dark | matriz | 36 | 0 | 0 | 0% | 0.48% |
 | `matrix_plain`, half_size | matriz | 36 | 0 | 0 | 0% | 0.72% |
-| `matrix_plain`, jpg60 | matriz | 36 | 0 | 0 | 0% | 1.74% |
+| `matrix_plain`, jpg60 | matriz | 36 | 0 | 0 | 0% | 1.73% |
 | `matrix_signed`, light | matriz | 36 | 0 | 0 | 0% | 0.72% |
 | `matrix_signed`, dark | matriz | 36 | 0 | 0 | 0% | 0.72% |
 | `matrix_signed`, half_size | matriz | 36 | 0 | 0 | 0% | 0.73% |

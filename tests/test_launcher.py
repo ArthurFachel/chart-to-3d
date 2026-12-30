@@ -104,3 +104,26 @@ def test_closes_after_the_last_tab(launch) -> None:
     assert process.poll() is None  # a tab is open
     tab.close()
     assert process.wait(timeout=20) == 0
+
+
+def test_two_quick_clicks_start_one_copy(launch, tmp_path: Path) -> None:
+    with socket.socket() as other:  # and the second one finds the first even on another port
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        busy = other.getsockname()[1]
+        copies = [launch(busy), launch(busy)]
+        _until(lambda: any(c.poll() is not None for c in copies), seconds=60)
+        assert sorted(c.poll() is None for c in copies) == [False, True]
+        events = [e for e in _events(tmp_path) if e["event"] in ("started", "already running")]
+        assert [e["event"] for e in events] == ["started", "already running"]
+        assert events[0]["port"] == events[1]["port"] != busy
+
+
+def test_starts_again_after_being_killed(launch) -> None:
+    port = _free_port()
+    first = launch(port)
+    _until(lambda: bool(_hello(port)))
+    first.kill()
+    first.wait()
+    launch(port)
+    _until(lambda: bool(_hello(port)))

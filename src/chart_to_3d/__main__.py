@@ -13,6 +13,7 @@ from pathlib import Path
 
 import uvicorn
 
+from chart_to_3d.onecopy import OneCopy
 from chart_to_3d.server import APP_NAME, create_app
 from chart_to_3d.settings import get_settings
 
@@ -42,8 +43,9 @@ def _log_to(folder: Path) -> None:
 
 
 def _is_ours(port: int) -> bool:
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # a proxy cannot see this computer
     try:
-        with urllib.request.urlopen(f"http://{HOST}:{port}/api/hello", timeout=2) as answer:
+        with direct.open(f"http://{HOST}:{port}/api/hello", timeout=2) as answer:
             return json.load(answer) == {"app": APP_NAME}
     except (OSError, ValueError):
         return False
@@ -82,13 +84,18 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     _log_to(settings.data_root)
 
-    if _is_ours(args.port):
-        log.info("already running", extra={"port": args.port})
+    copy = OneCopy(settings.data_root)
+    running = args.port if _is_ours(args.port) else None
+    if running is None and not copy.first():
+        running = copy.find(_is_ours, seconds=30)
+    if running:
+        log.info("already running", extra={"port": running})
         if not args.no_browser:
-            webbrowser.open(f"http://{HOST}:{args.port}")
+            webbrowser.open(f"http://{HOST}:{running}")
         return
     sock = _listen(args.port)
     port = sock.getsockname()[1]
+    copy.announce(port)
     app = create_app(settings)
     config = uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=2)
     server = uvicorn.Server(config)
