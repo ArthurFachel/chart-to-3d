@@ -1,6 +1,7 @@
 # Every value can be overridden with an environment variable, e.g. CHART3D_PORT=9000
 # or CHART3D_READING__MIN_TEXT_SCORE=0.8.
 port: 8765
+cpu_threads: 2  # more is barely faster and slows down everything else on the PC
 data_dir: null        # null: %LOCALAPPDATA%/chart-to-3d
 
 reading:

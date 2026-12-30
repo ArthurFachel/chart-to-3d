@@ -5,7 +5,14 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from chart_to_3d.imaging import color_clusters, color_to_lab, core_mask, distance, main_color, to_lab
+from chart_to_3d.imaging import (
+    color_clusters,
+    color_to_lab,
+    core_mask,
+    distance,
+    page_color,
+    to_lab,
+)
 from chart_to_3d.legend import clip, erase, find_legend, grid_lines, legend_area
 from chart_to_3d.model import Box, Kind
 from chart_to_3d.ocr import TextBox
@@ -68,10 +75,13 @@ def _plots(img: np.ndarray, lab: np.ndarray, page: np.ndarray, texts: list[TextB
     spine = (contrast > 35) & (chroma < 22)
     near = max(5.0, 0.008 * max(height, width))
     strict = spine & (contrast > 0.88 * contrast.max())  # keeps gray or pastel bars out of the axis line
-    pieces = [s for m in (strict, spine) for s in _segments(m, max(40, int(0.05 * width)), horizontal=True)]
+    # Gray and pastel bars standing on the axis hide it: drop everything thick and join what is left.
+    thick = cv2.morphologyEx(spine.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)) > 0
+    masks = (strict, spine, spine & ~thick)
+    pieces = [s for m in masks for s in _segments(m, max(16, int(0.02 * width)), horizontal=True)]
     rows = _join(pieces, contrast > 35)
     rows = [r for r in rows if r[2] - r[0] >= 0.1 * width]
-    cols = [s for m in (strict, spine) for s in _segments(m, max(40, int(0.15 * height)), horizontal=False)]
+    cols = [s for m in masks for s in _segments(m, max(40, int(0.15 * height)), horizontal=False)]
 
     frames: list[Box] = []
     for vx0, vy0, _, vy1 in cols:
@@ -80,6 +90,8 @@ def _plots(img: np.ndarray, lab: np.ndarray, page: np.ndarray, texts: list[TextB
                 frames.append((vx0, vy0, hx1, hy1))  # a tick can lengthen either line past the corner
     ink = distance(lab, page) > 6
     filled_areas = _filled_areas(ink)
+    # Bars can fill enough of a chart to look like a heat map, but then the axes reach past them.
+    filled_areas = [a for a in filled_areas if not any(_reaches_past(f, a) for f in frames)]
     frames = [f for f in frames if not any(_overlap(f, a) > 0.5 for a in filled_areas)]
     for hx0, hy0, hx1, hy1 in rows:  # charts that keep only the bottom axis
         line = (hx0, hy0 - near, hx1, hy1 + near)
@@ -102,10 +114,19 @@ def _plots(img: np.ndarray, lab: np.ndarray, page: np.ndarray, texts: list[TextB
     return sorted(kept, key=lambda f: (round(f[1] / (0.25 * height)), f[0]))
 
 
+def _reaches_past(frame: Box, area: Box) -> bool:
+    """The frame holds the area and is clearly bigger."""
+    if _overlap(frame, area) < 0.97:
+        return False
+    size = (frame[2] - frame[0]) * (frame[3] - frame[1])
+    return size > 1.05 * (area[2] - area[0]) * (area[3] - area[1])
+
+
 def _filled_areas(ink: np.ndarray) -> list[Box]:
     """Heat maps and shaded backgrounds: big solid regions, with or without axis lines."""
     height, width = ink.shape
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=4)
+    closed = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))  # white grids
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(closed, connectivity=4)
     areas = []
     for i in range(1, count):
         x, y, w, h, area = stats[i]
@@ -214,6 +235,24 @@ def _runs(mask: np.ndarray, color_img: np.ndarray, dist: np.ndarray) -> Kind:
     return "other"
 
 
+def shared_edge(solid: np.ndarray) -> tuple[float, float]:
+    """How well solid shapes fit bars growing (upwards, sideways) from one common line."""
+    columns, rows = solid.any(0), solid.any(1)
+    if not columns.any():
+        return 0.0, 0.0
+    edge = max(4, round(0.017 * min(solid.shape)))
+    upright = float(solid[-edge:].any(0)[columns].mean())
+    sideways = float(solid[:, :edge].any(1)[rows].mean())
+    if max(upright, sideways) > 0.85:
+        return upright, sideways
+    # Bars on both sides of zero: some inner line touches all of them.
+    reach = cv2.dilate(solid.astype(np.uint8), np.ones((edge, 1), np.uint8)) > 0
+    upright = max(upright, float(reach[:, columns].mean(1).max()))
+    reach = cv2.dilate(solid.astype(np.uint8), np.ones((1, edge), np.uint8)) > 0
+    sideways = max(sideways, float(reach[rows].mean(0).max()))
+    return upright, sideways
+
+
 def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox]) -> Kind:
     left, top, right, bottom = clip(plot, img.shape)
     inset = 4
@@ -221,9 +260,9 @@ def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox
     if min(window.shape[:2]) < 20:
         return "other"
     origin = (left + inset, top + inset)
-    dist = distance(to_lab(window), color_to_lab(main_color(window)))
+    dist = distance(to_lab(window), color_to_lab(page_color(window)))
     ink = dist > 10
-    share = float((distance(to_lab(window), color_to_lab(main_color(img))) > 4).mean())
+    share = float((distance(to_lab(window), color_to_lab(page_color(img))) > 4).mean())
     if scale and share > 0.3:
         return "matrix"
     erase(ink, [t.box for t in texts], origin, pad=2)
@@ -245,7 +284,7 @@ def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox
         colors = len(color_clusters(blurred, solid, min_share=0.01))
         if share > 0.3 and (colors >= 9 or min(at_top, at_right, at_bottom, at_left) > 0.3):
             return "matrix"
-        if max(at_bottom, at_left) > 0.85:
+        if max(shared_edge(solid)) > 0.85:
             return "bars"
     return _runs(ink, window, dist)
 
@@ -253,7 +292,7 @@ def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox
 def suggest_panels(img: np.ndarray, texts: list[TextBox]) -> list[Panel]:
     """Every chart found in an image, in reading order."""
     lab = to_lab(img)
-    page = color_to_lab(main_color(img))
+    page = color_to_lab(page_color(img))
     plots = _plots(img, lab, page, texts)
     panels = []
     for plot in plots:

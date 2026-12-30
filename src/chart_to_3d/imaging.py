@@ -5,6 +5,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from chart_to_3d.settings import get_settings
+
 
 class UnreadableImage(Exception):
     """The file is not an image OpenCV can decode."""
@@ -15,6 +17,7 @@ def load_image(path: Path) -> np.ndarray:
 
     Reads the bytes in Python because cv2.imread fails on accented paths on Windows.
     """
+    cv2.setNumThreads(get_settings().cpu_threads)
     img = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
     if img is None:
         raise UnreadableImage(path.name)
@@ -50,6 +53,13 @@ def main_color(pixels: np.ndarray) -> tuple[int, int, int]:
     near = np.abs(pixels.astype(int) - np.median(pixels[keys == common], axis=0)).max(1) <= 12
     b, g, r = np.rint(np.median(pixels[near], axis=0)).astype(int)
     return int(b), int(g), int(r)
+
+
+def page_color(img: np.ndarray) -> tuple[int, int, int]:
+    """The color around the chart, taken from the image border: a shaded plot can cover most of the image."""
+    m = max(2, round(0.01 * min(img.shape[:2])))
+    border = [img[:m], img[-m:], img[:, :m], img[:, -m:]]
+    return main_color(np.concatenate([b.reshape(-1, 3) for b in border]))
 
 
 def core_mask(dist: np.ndarray, ink: np.ndarray) -> np.ndarray:

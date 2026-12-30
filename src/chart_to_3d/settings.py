@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     )
 
     port: int
+    cpu_threads: int
     data_dir: Path | None = None
     reading: ReadingSettings
 

@@ -8,7 +8,15 @@ from typing import TYPE_CHECKING
 import cv2
 import numpy as np
 
-from chart_to_3d.imaging import color_clusters, color_to_lab, core_mask, distance, main_color, to_lab
+from chart_to_3d.imaging import (
+    color_clusters,
+    color_to_lab,
+    core_mask,
+    distance,
+    main_color,
+    page_color,
+    to_lab,
+)
 from chart_to_3d.model import Box
 from chart_to_3d.ocr import TextBox
 
@@ -51,6 +59,22 @@ def erase(mask: np.ndarray, boxes: list[Box], origin: tuple[float, float] = (0, 
         mask[b:d, a:c] = False
 
 
+def _isolated(ink: np.ndarray, texts: list[Box], origin: tuple[float, float], h: float) -> np.ndarray | None:
+    """Marks level with a label of height `h` that do not run out of the window around it."""
+    erase(ink, texts, origin, pad=1)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    keep = []
+    for i in range(1, count):
+        cx, cy, _, ch, area = stats[i]
+        if cx > 0.6 * h and cy >= h * 0.9 and cy + ch <= ink.shape[0] - h * 0.9 and area >= 6:
+            keep.append(i)
+    mask = np.isin(labels, keep)
+    if not mask.any():
+        return None
+    xs, ys = np.where(mask.any(0))[0], np.where(mask.any(1))[0]
+    return mask if xs[-1] - xs[0] >= 0.3 * h and ys[-1] - ys[0] <= 1.1 * h else None
+
+
 def _swatch(img: np.ndarray, text: TextBox, others: list[TextBox]) -> tuple[tuple[int, int, int], Box] | None:
     """The color sample to the left of a legend label: a small mark connected to nothing else."""
     x0, y0, _, y1 = text.box
@@ -61,22 +85,13 @@ def _swatch(img: np.ndarray, text: TextBox, others: list[TextBox]) -> tuple[tupl
     window = img[top:bottom, left:right]
     lab = to_lab(window)
     dist = distance(lab, color_to_lab(main_color(window)))
-    ink = dist > 6
-    erase(ink, [t.box for t in others if t is not text], (left, top))
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
-    keep = []
-    for i in range(1, count):
-        cx, cy, cw, ch, area = stats[i]
-        inside = cx > 0.6 * h and cy >= h * 0.9 and cy + ch <= (bottom - top) - h * 0.9
-        if inside and area >= 6:
-            keep.append(i)
-    if not keep:
+    for threshold in (18, 10, 6):  # JPEG noise needs the first, pastel samples need the last
+        mask = _isolated(dist > threshold, [t.box for t in others if t is not text], (left, top), h)
+        if mask is not None:
+            break
+    else:
         return None
-    mask = np.isin(labels, keep)
-    xs = np.where(mask.any(0))[0]
-    ys = np.where(mask.any(1))[0]
-    if xs[-1] - xs[0] < 0.3 * h or ys[-1] - ys[0] > 1.1 * h:
-        return None
+    ys, xs = (np.where(mask.any(axis))[0] for axis in (1, 0))
     core = core_mask(dist, mask)
     color = main_color(window[core])
     box = (left + float(xs[0]), top + float(ys[0]), left + float(xs[-1]) + 1, top + float(ys[-1]) + 1)
@@ -134,7 +149,7 @@ def find_series(img: np.ndarray, panel: Panel, texts: list[TextBox]) -> list[Ser
     left, top, right, bottom = clip(panel.plot, img.shape)
     inset = 4
     window = img[top + inset : bottom - inset, left + inset : right - inset]
-    dist = distance(to_lab(window), color_to_lab(main_color(window)))
+    dist = distance(to_lab(window), color_to_lab(page_color(window)))
     ink = dist > 18
     erase(ink, [t.box for t in texts], (left + inset, top + inset), pad=2)
     ink &= ~grid_lines(ink)
