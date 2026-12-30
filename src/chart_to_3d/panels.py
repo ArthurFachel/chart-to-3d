@@ -1,6 +1,6 @@
 """Find each chart in an image and tell what kind it is."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -327,6 +327,15 @@ def _classify(img: np.ndarray, plot: Box, scale: Box | None, texts: list[TextBox
         if max(shared_edge(solid)) > 0.85:
             return "bars"
     return _runs(ink, window, dist)
+
+
+def with_kind(img: np.ndarray, panel: Panel, kind: Kind) -> Panel:
+    """The same area read as another kind of chart, chosen by the user."""
+    if kind == panel.kind:
+        return panel
+    page = color_to_lab(page_color(img))
+    scale = _color_scale(to_lab(img), page, panel.plot, img.shape[1]) if kind == "matrix" else None
+    return replace(panel, kind=kind, scale=scale)
 
 
 def suggest_panels(img: np.ndarray, texts: list[TextBox]) -> list[Panel]:

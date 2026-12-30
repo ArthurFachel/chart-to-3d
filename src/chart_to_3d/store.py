@@ -18,6 +18,10 @@ Vector = tuple[float, float, float]
 StrokeKey = Literal["bars", "surface", "blocks", "lines"]
 
 
+class BadId(ValueError):
+    """An id that could point outside the data folder."""
+
+
 class Hidden(BaseModel):
     """`solo` isolates one row ("r") or column ("c") and wins over the lists."""
 
@@ -76,12 +80,12 @@ class Store:
 
     def _folder(self, image_id: str) -> Path:
         if not re.fullmatch(r"[0-9a-f]{64}", image_id):
-            raise ValueError("bad image id")
+            raise BadId("image")
         return self.root / "works" / image_id
 
     def _file(self, image_id: str, panel_id: str) -> Path:
         if not re.fullmatch(r"\d+(-\d+){3}", panel_id):
-            raise ValueError("bad panel id")
+            raise BadId("panel")
         return self._folder(image_id) / f"{panel_id}.json"
 
     @staticmethod
@@ -113,6 +117,12 @@ class Store:
 
     def save(self, image_id: str, panel_id: str, work: Work) -> None:
         self._write(self._file(image_id, panel_id), work.model_dump_json())
+
+    def panels(self, image_id: str) -> list[str]:
+        """The crops of an image that have saved work, most recent first."""
+        folder = self._folder(image_id)
+        files = list(folder.glob("*.json")) if folder.exists() else []
+        return [f.stem for f in sorted(files, key=lambda f: -f.stat().st_mtime_ns)]
 
     def mark_unsupported(self, image_id: str) -> None:
         """Remember that an image has no chart this program reads."""

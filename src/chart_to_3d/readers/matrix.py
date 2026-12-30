@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
-from chart_to_3d.axis import parse_numbers
+from chart_to_3d.axis import Calibration, parse_numbers
 from chart_to_3d.imaging import color_to_lab, distance, page_color, to_lab
 from chart_to_3d.model import Axis, Box, Chart, Doubt, Failed, Value
 from chart_to_3d.ocr import TextBox
@@ -121,12 +121,22 @@ def _cell_color(lab: np.ndarray, cell: Box) -> np.ndarray:
 
 
 def _color_scale(
-    img: np.ndarray, panel: Panel, texts: list[TextBox], cfg: ReadingSettings
+    img: np.ndarray,
+    panel: Panel,
+    texts: list[TextBox],
+    cfg: ReadingSettings,
+    limits: tuple[float, float] | None,
 ) -> ColorScale | None:
     if panel.scale is None:
         return None
     x0, y0, x1, y1 = panel.scale
-    axis = read_axis(img, panel.scale, texts, "right", cfg, (x0, y0, panel.box[2], y1))
+    if limits:
+        lo, hi = limits
+        slope = (hi - lo) / (y0 - y1)
+        line = Calibration(slope, lo - slope * y1, log=False, regular=True)
+        axis = AxisRead(line, Axis(lo=lo, hi=hi, anchors=[(y1, lo), (y0, hi)]), [])
+    else:
+        axis = read_axis(img, panel.scale, texts, "right", cfg, (x0, y0, panel.box[2], y1))
     if axis is None:
         return None
     third = (x1 - x0) / 3
@@ -202,22 +212,35 @@ def _in_percent(scale: ColorScale) -> ColorScale:
     return replace(scale, values=scale.values * 100, axis=replace(scale.axis, axis=axis))
 
 
-def read_matrix(img: np.ndarray, panel: Panel, texts: list[TextBox], cfg: ReadingSettings) -> Chart | Failed:
-    """Read a matrix. Printed numbers win and the color checks them; otherwise the color is the source."""
+def read_matrix(
+    img: np.ndarray,
+    panel: Panel,
+    texts: list[TextBox],
+    cfg: ReadingSettings,
+    size: tuple[int, int] | None = None,
+    limits: tuple[float, float] | None = None,
+) -> Chart | Failed:
+    """Read a matrix. Printed numbers win and the color checks them; otherwise the color is the source.
+
+    `size` (rows, columns) and `limits` (ends of the color bar) come from the user when detection failed.
+    """
     full = to_lab(img)
-    plot = _tighten(full, panel.plot)
+    plot = panel.plot if size else _tighten(full, panel.plot)
     x0, y0, x1, y1 = (round(v) for v in plot)
     inside = [t for t in texts if x0 < t.cx < x1 and y0 < t.cy < y1]
     lab = to_lab(cv2.medianBlur(img, 3)[y0:y1, x0:x1])
     boxes = [(t.box[0] - x0, t.box[1] - y0, t.box[2] - x0, t.box[3] - y0) for t in inside]
-    search = cfg.max_matrix_side + 30
-    m, n = _count(_edges(lab, boxes, 1), search), _count(_edges(lab, boxes, 0), search)
+    if size:
+        n, m = size
+    else:
+        search = cfg.max_matrix_side + 30
+        m, n = _count(_edges(lab, boxes, 1), search), _count(_edges(lab, boxes, 0), search)
     if n is None or m is None:
         return Failed(reason="no_cells")
     if max(n, m) > cfg.max_matrix_side:
         return Failed(reason="matrix_too_large")
 
-    scale = _color_scale(img, panel, texts, cfg)
+    scale = _color_scale(img, panel, texts, cfg, limits)
     printed, unit = _printed(inside, plot, n, m, cfg)
     if len(printed) < _MOSTLY_PRINTED * n * m:
         printed, unit = {}, ""
